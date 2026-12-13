@@ -1,0 +1,540 @@
+
+import { supabase } from "./supabase.js";
+
+// ==========================================
+// ELEMENTS
+// ==========================================
+
+const $ = (id) => document.getElementById(id);
+
+const sidebar = $("sidebar");
+const menuBtn = $("menuBtn");
+const logoutBtn = $("logoutBtn");
+
+let currentUser = null;
+
+// ==========================================
+// HELPER FUNCTIONS
+// ==========================================
+
+function showMessage(message) {
+  alert(message);
+}
+
+function escapeHTML(value = "") {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
+}
+
+function getInitials(name = "User") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(word => word[0]?.toUpperCase() || "")
+    .join("") || "U";
+}
+
+function formatDate(date) {
+  return new Date(date).toLocaleString([], {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+
+function setAvatar(url, name) {
+  const fallback = `https://placehold.co/100x100/7055e8/ffffff?text=${encodeURIComponent(getInitials(name))}`;
+  const imageUrl = url || fallback;
+
+  ["sidebarAvatar", "topAvatar", "profileAvatar"].forEach(id => {
+    const img = $(id);
+    if (img) img.src = imageUrl;
+  });
+}
+
+// ==========================================
+// AUTHENTICATION
+// ==========================================
+
+async function checkAuthentication() {
+  const { data, error } = await supabase.auth.getUser();
+
+  if (error || !data.user) {
+    window.location.href = "index.html";
+    return;
+  }
+
+  currentUser = data.user;
+
+  await loadProfile();
+  await loadMeetings();
+}
+
+async function loadProfile() {
+  if (!currentUser) return;
+
+  const metadata = currentUser.user_metadata || {};
+
+  const name =
+    metadata.full_name ||
+    metadata.name ||
+    currentUser.email?.split("@")[0] ||
+    "User";
+
+  const photo = metadata.avatar_url || metadata.picture || "";
+
+  if ($("sidebarName")) $("sidebarName").textContent = name;
+  if ($("sidebarEmail")) $("sidebarEmail").textContent = currentUser.email || "";
+  if ($("welcomeName")) $("welcomeName").textContent = name.split(" ")[0];
+
+  if ($("profileName")) $("profileName").value = name;
+  if ($("profileEmail")) $("profileEmail").value = currentUser.email || "";
+  if ($("profilePhoto")) $("profilePhoto").value = photo;
+
+  setAvatar(photo, name);
+
+  if ($("currentDate")) {
+    $("currentDate").textContent =
+      new Date().toLocaleDateString([], {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        year: "numeric"
+      }).toUpperCase();
+  }
+}
+
+// ==========================================
+// SIDEBAR NAVIGATION
+// ==========================================
+
+function openPage(page) {
+  const sections = document.querySelectorAll(".page-section");
+  const navItems = document.querySelectorAll(".nav-item");
+
+  const selected = $(page);
+
+  if (!selected) return;
+
+  sections.forEach(section => section.classList.remove("active"));
+  navItems.forEach(item => item.classList.remove("active"));
+
+  selected.classList.add("active");
+
+  document.querySelectorAll(`[data-page="${page}"]`).forEach(item => {
+    if (item.classList.contains("nav-item")) {
+      item.classList.add("active");
+    }
+  });
+
+  const titles = {
+    overview: "Dashboard",
+    "new-meeting": "New Meeting",
+    "join-meeting": "Join Meeting",
+    schedule: "Schedule Meeting",
+    "my-meetings": "My Meetings",
+    history: "Meeting History",
+    ai: "Ask AI",
+    profile: "My Profile",
+    settings: "Settings"
+  };
+
+  if ($("pageTitle")) {
+    $("pageTitle").textContent = titles[page] || "Dashboard";
+  }
+
+  if (sidebar) sidebar.classList.remove("open");
+
+  if (page === "my-meetings" || page === "history" || page === "overview") {
+    loadMeetings();
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-page]");
+
+  if (!target) return;
+
+  event.preventDefault();
+  openPage(target.dataset.page);
+});
+
+menuBtn?.addEventListener("click", () => {
+  sidebar?.classList.toggle("open");
+});
+
+// ==========================================
+// SUPABASE MEETINGS
+// ==========================================
+
+async function loadMeetings() {
+  if (!currentUser) return;
+
+  const { data: meetings, error } = await supabase
+    .from("meetings")
+    .select("*")
+    .eq("host_id", currentUser.id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Meeting loading error:", error);
+    showMessage("Could not load meetings. Check your Supabase meetings table.");
+    return;
+  }
+
+  const all = meetings || [];
+
+  const now = new Date();
+
+  const upcoming = all.filter(meeting =>
+    meeting.status === "scheduled" &&
+    meeting.scheduled_at &&
+    new Date(meeting.scheduled_at) >= now
+  );
+
+  const history = all.filter(meeting =>
+    meeting.status === "completed"
+  );
+
+  renderUpcoming(upcoming);
+  renderAllMeetings(upcoming);
+  renderHistory(history);
+  renderRecentActivity(all.slice(0, 5));
+}
+
+function renderUpcoming(meetings) {
+  const container = $("upcomingMeetings");
+  if (!container) return;
+
+  if (!meetings.length) {
+    container.className = "empty-state";
+    container.innerHTML = `
+      <div class="empty-icon">
+        <i class="fa-regular fa-calendar"></i>
+      </div>
+      <strong>No upcoming meetings</strong>
+      <p>Your scheduled meetings will appear here.</p>
+      <button class="small-primary-btn" data-page="schedule">
+        Schedule a meeting
+      </button>
+    `;
+    return;
+  }
+
+  container.className = "meeting-list";
+
+  container.innerHTML = meetings.slice(0, 4).map(meeting => `
+    <div class="meeting-row">
+      <div>
+        <strong>${escapeHTML(meeting.title)}</strong>
+        <small>${formatDate(meeting.scheduled_at)}</small>
+      </div>
+      <button class="small-primary-btn" data-join="${escapeHTML(meeting.id)}">
+        Join
+      </button>
+    </div>
+  `).join("");
+}
+
+function renderAllMeetings(meetings) {
+  const container = $("allMeetings");
+  if (!container) return;
+
+  if (!meetings.length) {
+    container.className = "empty-state";
+    container.innerHTML = `
+      <i class="fa-regular fa-calendar empty-icon"></i>
+      <strong>No upcoming meetings</strong>
+      <p>Your scheduled meetings will appear here.</p>
+    `;
+    return;
+  }
+
+  container.className = "meeting-list";
+
+  container.innerHTML = meetings.map(meeting => `
+    <div class="meeting-row">
+      <div>
+        <strong>${escapeHTML(meeting.title)}</strong>
+        <small>${formatDate(meeting.scheduled_at)}</small>
+        <small>Meeting ID: ${escapeHTML(meeting.id)}</small>
+      </div>
+      <button class="small-primary-btn" data-join="${escapeHTML(meeting.id)}">
+        Join
+      </button>
+    </div>
+  `).join("");
+}
+
+function renderHistory(meetings) {
+  const container = $("meetingHistory");
+  if (!container) return;
+
+  if (!meetings.length) {
+    container.className = "empty-state";
+    container.innerHTML = `
+      <i class="fa-solid fa-clock-rotate-left empty-icon"></i>
+      <strong>No completed meetings</strong>
+      <p>Your completed meetings will appear here.</p>
+    `;
+    return;
+  }
+
+  container.className = "meeting-list";
+
+  container.innerHTML = meetings.map(meeting => `
+    <div class="meeting-row">
+      <div>
+        <strong>${escapeHTML(meeting.title)}</strong>
+        <small>${formatDate(meeting.created_at)}</small>
+      </div>
+      <span class="status-label">Completed</span>
+    </div>
+  `).join("");
+}
+
+function renderRecentActivity(meetings) {
+  const container = $("recentActivity");
+  if (!container) return;
+
+  if (!meetings.length) {
+    container.className = "empty-state";
+    container.innerHTML = `
+      <div class="empty-icon">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+      </div>
+      <strong>No recent activity</strong>
+      <p>Your meeting history will appear here.</p>
+    `;
+    return;
+  }
+
+  container.className = "meeting-list";
+
+  container.innerHTML = meetings.map(meeting => `
+    <div class="meeting-row">
+      <div>
+        <strong>${escapeHTML(meeting.title)}</strong>
+        <small>${formatDate(meeting.created_at)}</small>
+      </div>
+      <span class="status-label">${escapeHTML(meeting.status)}</span>
+    </div>
+  `).join("");
+}
+
+// ==========================================
+// CREATE NEW MEETING
+// ==========================================
+
+$("startMeetingBtn")?.addEventListener("click", async () => {
+  if (!currentUser) return;
+
+  const button = $("startMeetingBtn");
+  button.disabled = true;
+  button.textContent = "Creating meeting...";
+
+  try {
+    const { data, error } = await supabase
+      .from("meetings")
+      .insert({
+        host_id: currentUser.id,
+        title: "Instant Meeting",
+        description: "Instant PingMeet meeting",
+        status: "active",
+        scheduled_at: new Date().toISOString()
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    window.location.href =
+      `meeting.html?id=${encodeURIComponent(data.id)}`;
+
+  } catch (error) {
+    console.error("Create meeting error:", error);
+    showMessage(error.message);
+    button.disabled = false;
+    button.innerHTML = '<i class="fa-solid fa-video"></i> Start Meeting';
+  }
+});
+
+// ==========================================
+// JOIN MEETING
+// ==========================================
+
+async function joinMeeting(meetingId) {
+  const id = meetingId.trim();
+
+  if (!id) {
+    showMessage("Please enter a meeting ID.");
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from("meetings")
+    .select("id,status")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    showMessage(error.message);
+    return;
+  }
+
+  if (!data || data.status === "completed") {
+    showMessage("Meeting not found or already completed.");
+    return;
+  }
+
+  window.location.href =
+    `meeting.html?id=${encodeURIComponent(data.id)}`;
+}
+
+$("joinMeetingForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await joinMeeting($("meetingCode").value);
+});
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-join]");
+
+  if (button) {
+    await joinMeeting(button.dataset.join);
+  }
+});
+
+// ==========================================
+// SCHEDULE MEETING
+// ==========================================
+
+$("scheduleForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  if (!currentUser) return;
+
+  const title = $("meetingTitle").value.trim();
+  const description = $("meetingDescription").value.trim();
+  const scheduledAt = $("meetingDate").value;
+
+  if (!title || !scheduledAt) {
+    return showMessage("Please fill in the meeting title and date.");
+  }
+
+  if (new Date(scheduledAt) <= new Date()) {
+    return showMessage("Please choose a future date and time.");
+  }
+
+  const button = event.submitter;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Scheduling...";
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("meetings")
+      .insert({
+        host_id: currentUser.id,
+        title,
+        description,
+        scheduled_at: new Date(scheduledAt).toISOString(),
+        status: "scheduled"
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    showMessage(
+      `Meeting scheduled successfully!\n\nMeeting ID: ${data.id}`
+    );
+
+    $("scheduleForm").reset();
+
+    await loadMeetings();
+    openPage("my-meetings");
+
+  } catch (error) {
+    console.error("Schedule meeting error:", error);
+    showMessage(error.message);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.innerHTML =
+        '<i class="fa-solid fa-calendar-plus"></i> Schedule Meeting';
+    }
+  }
+});
+
+// ==========================================
+// PROFILE UPDATE
+// ==========================================
+
+$("profilePhoto")?.addEventListener("input", () => {
+  const url = $("profilePhoto").value.trim();
+
+  if (url) {
+    $("profileAvatar").src = url;
+  }
+});
+
+$("profileForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const name = $("profileName").value.trim();
+  const photo = $("profilePhoto").value.trim();
+
+  if (!name) {
+    return showMessage("Please enter your name.");
+  }
+
+  try {
+    const { data, error } = await supabase.auth.updateUser({
+      data: {
+        full_name: name,
+        avatar_url: photo
+      }
+    });
+
+    if (error) throw error;
+
+    currentUser = data.user;
+
+    await loadProfile();
+
+    showMessage("Your profile has been updated!");
+
+  } catch (error) {
+    console.error("Profile update error:", error);
+    showMessage(error.message);
+  }
+});
+
+// ==========================================
+// LOGOUT
+// ==========================================
+
+logoutBtn?.addEventListener("click", async () => {
+  if (!confirm("Are you sure you want to sign out?")) return;
+
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    showMessage(error.message);
+    return;
+  }
+
+  window.location.href = "index.html";
+});
+
+// ==========================================
+// INITIALIZE DASHBOARD
+// ==========================================
+
+checkAuthentication();
