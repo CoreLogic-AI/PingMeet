@@ -2,7 +2,7 @@
 import { supabase } from "./supabase.js";
 
 // ==========================================
-// ELEMENTS
+// ELEMENTS AND VARIABLES
 // ==========================================
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,7 @@ const menuBtn = $("menuBtn");
 const logoutBtn = $("logoutBtn");
 
 let currentUser = null;
+let authenticationStarted = false;
 
 // ==========================================
 // HELPER FUNCTIONS
@@ -41,6 +42,8 @@ function getInitials(name = "User") {
 }
 
 function formatDate(date) {
+  if (!date) return "Date not available";
+
   return new Date(date).toLocaleString([], {
     dateStyle: "medium",
     timeStyle: "short"
@@ -48,12 +51,20 @@ function formatDate(date) {
 }
 
 function setAvatar(url, name) {
-  const fallback = `https://placehold.co/100x100/7055e8/ffffff?text=${encodeURIComponent(getInitials(name))}`;
+  const fallback =
+    `https://placehold.co/100x100/7055e8/ffffff?text=${encodeURIComponent(getInitials(name))}`;
+
   const imageUrl = url || fallback;
 
   ["sidebarAvatar", "topAvatar", "profileAvatar"].forEach(id => {
     const img = $(id);
-    if (img) img.src = imageUrl;
+
+    if (img) {
+      img.src = imageUrl;
+      img.onerror = () => {
+        img.src = fallback;
+      };
+    }
   });
 }
 
@@ -62,18 +73,82 @@ function setAvatar(url, name) {
 // ==========================================
 
 async function checkAuthentication() {
-  const { data, error } = await supabase.auth.getUser();
+  if (authenticationStarted) return;
 
-  if (error || !data.user) {
-    window.location.href = "index.html";
-    return;
+  authenticationStarted = true;
+
+  try {
+    console.log("Checking PingMeet authentication...");
+
+    // Supabase restores the saved session from browser storage.
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error) {
+      throw error;
+    }
+
+    let session = data.session;
+
+    // Give the OAuth callback/session restoration time if necessary.
+    if (!session) {
+      console.log("Waiting for session restoration...");
+
+      await new Promise(resolve => setTimeout(resolve, 1500));
+
+      const retry = await supabase.auth.getSession();
+
+      if (retry.error) {
+        throw retry.error;
+      }
+
+      session = retry.data.session;
+    }
+
+    // No session means the user is not signed in.
+    if (!session || !session.user) {
+      console.warn("No active session. Returning to homepage.");
+
+      window.location.replace("index.html");
+      return;
+    }
+
+    currentUser = session.user;
+
+    // Verify the user with Supabase.
+    const { data: verified, error: verifyError } =
+      await supabase.auth.getUser();
+
+    if (verifyError) {
+      throw verifyError;
+    }
+
+    if (!verified.user) {
+      window.location.replace("index.html");
+      return;
+    }
+
+    currentUser = verified.user;
+
+    console.log("User authenticated:", currentUser.email);
+
+    // Load dashboard information.
+    await loadProfile();
+    await loadMeetings();
+
+  } catch (error) {
+    console.error("Authentication error:", error);
+
+    showMessage(
+      "Could not verify your login.\n\n" +
+      error.message +
+      "\n\nPlease check your Supabase configuration."
+    );
   }
-
-  currentUser = data.user;
-
-  await loadProfile();
-  await loadMeetings();
 }
+
+// ==========================================
+// PROFILE
+// ==========================================
 
 async function loadProfile() {
   if (!currentUser) return;
@@ -86,15 +161,34 @@ async function loadProfile() {
     currentUser.email?.split("@")[0] ||
     "User";
 
-  const photo = metadata.avatar_url || metadata.picture || "";
+  const photo =
+    metadata.avatar_url ||
+    metadata.picture ||
+    "";
 
-  if ($("sidebarName")) $("sidebarName").textContent = name;
-  if ($("sidebarEmail")) $("sidebarEmail").textContent = currentUser.email || "";
-  if ($("welcomeName")) $("welcomeName").textContent = name.split(" ")[0];
+  if ($("sidebarName")) {
+    $("sidebarName").textContent = name;
+  }
 
-  if ($("profileName")) $("profileName").value = name;
-  if ($("profileEmail")) $("profileEmail").value = currentUser.email || "";
-  if ($("profilePhoto")) $("profilePhoto").value = photo;
+  if ($("sidebarEmail")) {
+    $("sidebarEmail").textContent = currentUser.email || "";
+  }
+
+  if ($("welcomeName")) {
+    $("welcomeName").textContent = name.split(" ")[0];
+  }
+
+  if ($("profileName")) {
+    $("profileName").value = name;
+  }
+
+  if ($("profileEmail")) {
+    $("profileEmail").value = currentUser.email || "";
+  }
+
+  if ($("profilePhoto")) {
+    $("profilePhoto").value = photo;
+  }
 
   setAvatar(photo, name);
 
@@ -121,8 +215,13 @@ function openPage(page) {
 
   if (!selected) return;
 
-  sections.forEach(section => section.classList.remove("active"));
-  navItems.forEach(item => item.classList.remove("active"));
+  sections.forEach(section => {
+    section.classList.remove("active");
+  });
+
+  navItems.forEach(item => {
+    item.classList.remove("active");
+  });
 
   selected.classList.add("active");
 
@@ -148,9 +247,15 @@ function openPage(page) {
     $("pageTitle").textContent = titles[page] || "Dashboard";
   }
 
-  if (sidebar) sidebar.classList.remove("open");
+  if (sidebar) {
+    sidebar.classList.remove("open");
+  }
 
-  if (page === "my-meetings" || page === "history" || page === "overview") {
+  if (
+    page === "my-meetings" ||
+    page === "history" ||
+    page === "overview"
+  ) {
     loadMeetings();
   }
 }
@@ -161,6 +266,7 @@ document.addEventListener("click", (event) => {
   if (!target) return;
 
   event.preventDefault();
+
   openPage(target.dataset.page);
 });
 
@@ -169,60 +275,78 @@ menuBtn?.addEventListener("click", () => {
 });
 
 // ==========================================
-// SUPABASE MEETINGS
+// LOAD MEETINGS FROM SUPABASE
 // ==========================================
 
 async function loadMeetings() {
   if (!currentUser) return;
 
-  const { data: meetings, error } = await supabase
-    .from("meetings")
-    .select("*")
-    .eq("host_id", currentUser.id)
-    .order("created_at", { ascending: false });
+  try {
+    const { data: meetings, error } = await supabase
+      .from("meetings")
+      .select("*")
+      .eq("host_id", currentUser.id)
+      .order("created_at", { ascending: false });
 
-  if (error) {
+    if (error) {
+      throw error;
+    }
+
+    const all = meetings || [];
+    const now = new Date();
+
+    const upcoming = all.filter(meeting =>
+      meeting.status === "scheduled" &&
+      meeting.scheduled_at &&
+      new Date(meeting.scheduled_at) >= now
+    );
+
+    const history = all.filter(meeting =>
+      meeting.status === "completed"
+    );
+
+    renderUpcoming(upcoming);
+    renderAllMeetings(upcoming);
+    renderHistory(history);
+    renderRecentActivity(all.slice(0, 5));
+
+  } catch (error) {
     console.error("Meeting loading error:", error);
-    showMessage("Could not load meetings. Check your Supabase meetings table.");
-    return;
+
+    showMessage(
+      "Could not load meetings.\n\n" +
+      error.message +
+      "\n\nCheck that your meetings table exists and its RLS policies are configured."
+    );
   }
-
-  const all = meetings || [];
-
-  const now = new Date();
-
-  const upcoming = all.filter(meeting =>
-    meeting.status === "scheduled" &&
-    meeting.scheduled_at &&
-    new Date(meeting.scheduled_at) >= now
-  );
-
-  const history = all.filter(meeting =>
-    meeting.status === "completed"
-  );
-
-  renderUpcoming(upcoming);
-  renderAllMeetings(upcoming);
-  renderHistory(history);
-  renderRecentActivity(all.slice(0, 5));
 }
+
+// ==========================================
+// RENDER UPCOMING MEETINGS
+// ==========================================
 
 function renderUpcoming(meetings) {
   const container = $("upcomingMeetings");
+
   if (!container) return;
 
   if (!meetings.length) {
     container.className = "empty-state";
+
     container.innerHTML = `
       <div class="empty-icon">
         <i class="fa-regular fa-calendar"></i>
       </div>
+
       <strong>No upcoming meetings</strong>
+
       <p>Your scheduled meetings will appear here.</p>
+
       <button class="small-primary-btn" data-page="schedule">
         Schedule a meeting
       </button>
     `;
+
     return;
   }
 
@@ -234,24 +358,37 @@ function renderUpcoming(meetings) {
         <strong>${escapeHTML(meeting.title)}</strong>
         <small>${formatDate(meeting.scheduled_at)}</small>
       </div>
-      <button class="small-primary-btn" data-join="${escapeHTML(meeting.id)}">
+
+      <button
+        class="small-primary-btn"
+        data-join="${escapeHTML(meeting.id)}"
+      >
         Join
       </button>
     </div>
   `).join("");
 }
+
+// ==========================================
+// RENDER ALL MEETINGS
+// ==========================================
 
 function renderAllMeetings(meetings) {
   const container = $("allMeetings");
+
   if (!container) return;
 
   if (!meetings.length) {
     container.className = "empty-state";
+
     container.innerHTML = `
       <i class="fa-regular fa-calendar empty-icon"></i>
+
       <strong>No upcoming meetings</strong>
+
       <p>Your scheduled meetings will appear here.</p>
     `;
+
     return;
   }
 
@@ -261,27 +398,44 @@ function renderAllMeetings(meetings) {
     <div class="meeting-row">
       <div>
         <strong>${escapeHTML(meeting.title)}</strong>
+
         <small>${formatDate(meeting.scheduled_at)}</small>
-        <small>Meeting ID: ${escapeHTML(meeting.id)}</small>
+
+        <small>
+          Meeting ID: ${escapeHTML(meeting.id)}
+        </small>
       </div>
-      <button class="small-primary-btn" data-join="${escapeHTML(meeting.id)}">
+
+      <button
+        class="small-primary-btn"
+        data-join="${escapeHTML(meeting.id)}"
+      >
         Join
       </button>
     </div>
   `).join("");
 }
 
+// ==========================================
+// RENDER MEETING HISTORY
+// ==========================================
+
 function renderHistory(meetings) {
   const container = $("meetingHistory");
+
   if (!container) return;
 
   if (!meetings.length) {
     container.className = "empty-state";
+
     container.innerHTML = `
       <i class="fa-solid fa-clock-rotate-left empty-icon"></i>
+
       <strong>No completed meetings</strong>
+
       <p>Your completed meetings will appear here.</p>
     `;
+
     return;
   }
 
@@ -291,26 +445,37 @@ function renderHistory(meetings) {
     <div class="meeting-row">
       <div>
         <strong>${escapeHTML(meeting.title)}</strong>
+
         <small>${formatDate(meeting.created_at)}</small>
       </div>
+
       <span class="status-label">Completed</span>
     </div>
   `).join("");
 }
 
+// ==========================================
+// RENDER RECENT ACTIVITY
+// ==========================================
+
 function renderRecentActivity(meetings) {
   const container = $("recentActivity");
+
   if (!container) return;
 
   if (!meetings.length) {
     container.className = "empty-state";
+
     container.innerHTML = `
       <div class="empty-icon">
         <i class="fa-solid fa-clock-rotate-left"></i>
       </div>
+
       <strong>No recent activity</strong>
+
       <p>Your meeting history will appear here.</p>
     `;
+
     return;
   }
 
@@ -320,9 +485,13 @@ function renderRecentActivity(meetings) {
     <div class="meeting-row">
       <div>
         <strong>${escapeHTML(meeting.title)}</strong>
+
         <small>${formatDate(meeting.created_at)}</small>
       </div>
-      <span class="status-label">${escapeHTML(meeting.status)}</span>
+
+      <span class="status-label">
+        ${escapeHTML(meeting.status)}
+      </span>
     </div>
   `).join("");
 }
@@ -332,9 +501,13 @@ function renderRecentActivity(meetings) {
 // ==========================================
 
 $("startMeetingBtn")?.addEventListener("click", async () => {
-  if (!currentUser) return;
+  if (!currentUser) {
+    showMessage("Please sign in first.");
+    return;
+  }
 
   const button = $("startMeetingBtn");
+
   button.disabled = true;
   button.textContent = "Creating meeting...";
 
@@ -351,16 +524,21 @@ $("startMeetingBtn")?.addEventListener("click", async () => {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      throw error;
+    }
 
     window.location.href =
       `meeting.html?id=${encodeURIComponent(data.id)}`;
 
   } catch (error) {
     console.error("Create meeting error:", error);
+
     showMessage(error.message);
+
     button.disabled = false;
-    button.innerHTML = '<i class="fa-solid fa-video"></i> Start Meeting';
+    button.innerHTML =
+      '<i class="fa-solid fa-video"></i> Start Meeting';
   }
 });
 
@@ -376,37 +554,43 @@ async function joinMeeting(meetingId) {
     return;
   }
 
-  const { data, error } = await supabase
-    .from("meetings")
-    .select("id,status")
-    .eq("id", id)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabase
+      .from("meetings")
+      .select("id,status")
+      .eq("id", id)
+      .maybeSingle();
 
-  if (error) {
+    if (error) {
+      throw error;
+    }
+
+    if (!data || data.status === "completed") {
+      showMessage("Meeting not found or already completed.");
+      return;
+    }
+
+    window.location.href =
+      `meeting.html?id=${encodeURIComponent(data.id)}`;
+
+  } catch (error) {
+    console.error("Join meeting error:", error);
     showMessage(error.message);
-    return;
   }
-
-  if (!data || data.status === "completed") {
-    showMessage("Meeting not found or already completed.");
-    return;
-  }
-
-  window.location.href =
-    `meeting.html?id=${encodeURIComponent(data.id)}`;
 }
 
 $("joinMeetingForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
+
   await joinMeeting($("meetingCode").value);
 });
 
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-join]");
 
-  if (button) {
-    await joinMeeting(button.dataset.join);
-  }
+  if (!button) return;
+
+  await joinMeeting(button.dataset.join);
 });
 
 // ==========================================
@@ -416,21 +600,27 @@ document.addEventListener("click", async (event) => {
 $("scheduleForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  if (!currentUser) return;
+  if (!currentUser) {
+    showMessage("Please sign in first.");
+    return;
+  }
 
   const title = $("meetingTitle").value.trim();
   const description = $("meetingDescription").value.trim();
   const scheduledAt = $("meetingDate").value;
 
   if (!title || !scheduledAt) {
-    return showMessage("Please fill in the meeting title and date.");
+    showMessage("Please fill in the meeting title and date.");
+    return;
   }
 
   if (new Date(scheduledAt) <= new Date()) {
-    return showMessage("Please choose a future date and time.");
+    showMessage("Please choose a future date and time.");
+    return;
   }
 
   const button = event.submitter;
+
   if (button) {
     button.disabled = true;
     button.textContent = "Scheduling...";
@@ -449,7 +639,9 @@ $("scheduleForm")?.addEventListener("submit", async (event) => {
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      throw error;
+    }
 
     showMessage(
       `Meeting scheduled successfully!\n\nMeeting ID: ${data.id}`
@@ -458,14 +650,17 @@ $("scheduleForm")?.addEventListener("submit", async (event) => {
     $("scheduleForm").reset();
 
     await loadMeetings();
+
     openPage("my-meetings");
 
   } catch (error) {
     console.error("Schedule meeting error:", error);
     showMessage(error.message);
+
   } finally {
     if (button) {
       button.disabled = false;
+
       button.innerHTML =
         '<i class="fa-solid fa-calendar-plus"></i> Schedule Meeting';
     }
@@ -473,7 +668,7 @@ $("scheduleForm")?.addEventListener("submit", async (event) => {
 });
 
 // ==========================================
-// PROFILE UPDATE
+// PROFILE PHOTO PREVIEW
 // ==========================================
 
 $("profilePhoto")?.addEventListener("input", () => {
@@ -484,14 +679,28 @@ $("profilePhoto")?.addEventListener("input", () => {
   }
 });
 
+// ==========================================
+// UPDATE PROFILE
+// ==========================================
+
 $("profileForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
+
+  if (!currentUser) return;
 
   const name = $("profileName").value.trim();
   const photo = $("profilePhoto").value.trim();
 
   if (!name) {
-    return showMessage("Please enter your name.");
+    showMessage("Please enter your name.");
+    return;
+  }
+
+  const button = event.submitter;
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Saving...";
   }
 
   try {
@@ -502,7 +711,9 @@ $("profileForm")?.addEventListener("submit", async (event) => {
       }
     });
 
-    if (error) throw error;
+    if (error) {
+      throw error;
+    }
 
     currentUser = data.user;
 
@@ -513,6 +724,12 @@ $("profileForm")?.addEventListener("submit", async (event) => {
   } catch (error) {
     console.error("Profile update error:", error);
     showMessage(error.message);
+
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Save Changes";
+    }
   }
 });
 
@@ -521,16 +738,41 @@ $("profileForm")?.addEventListener("submit", async (event) => {
 // ==========================================
 
 logoutBtn?.addEventListener("click", async () => {
-  if (!confirm("Are you sure you want to sign out?")) return;
-
-  const { error } = await supabase.auth.signOut();
-
-  if (error) {
-    showMessage(error.message);
+  if (!confirm("Are you sure you want to sign out?")) {
     return;
   }
 
-  window.location.href = "index.html";
+  logoutBtn.disabled = true;
+
+  try {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      throw error;
+    }
+
+    window.location.replace("index.html");
+
+  } catch (error) {
+    console.error("Logout error:", error);
+
+    showMessage(error.message);
+
+    logoutBtn.disabled = false;
+  }
+});
+
+// ==========================================
+// AUTH STATE LISTENER
+// ==========================================
+
+supabase.auth.onAuthStateChange((event, session) => {
+  console.log("Authentication event:", event);
+
+  if (event === "SIGNED_OUT") {
+    currentUser = null;
+    window.location.replace("index.html");
+  }
 });
 
 // ==========================================
