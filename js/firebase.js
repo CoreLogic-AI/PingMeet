@@ -22,8 +22,7 @@ const firebaseConfig = {
   appId: "1:601071877737:web:08c96431e92b6c5014acf8",
 
   // Replace this with your actual Realtime Database URL
-  databaseURL: "YOUR_REALTIME_DATABASE_URL"
-};
+  databaseURL: "https://pingmeet-cbe0e-default-rtdb.firebaseio.com/"
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
