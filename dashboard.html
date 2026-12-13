@@ -1,0 +1,464 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Dashboard - PingMeet</title>
+
+  <link rel="stylesheet" href="css/dashboard.css">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+
+<body>
+
+<div class="app-container">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+
+    <a href="dashboard.html" class="brand">
+      <span class="brand-icon">
+        <i class="fa-solid fa-video"></i>
+      </span>
+      <span>PingMeet</span>
+    </a>
+
+    <div class="sidebar-section">
+      <p class="sidebar-label">WORKSPACE</p>
+
+      <a href="#" class="nav-item active" data-page="overview">
+        <i class="fa-solid fa-house"></i>
+        <span>Overview</span>
+      </a>
+
+      <a href="#" class="nav-item" data-page="new-meeting">
+        <i class="fa-solid fa-video"></i>
+        <span>New Meeting</span>
+      </a>
+
+      <a href="#" class="nav-item" data-page="join-meeting">
+        <i class="fa-solid fa-right-to-bracket"></i>
+        <span>Join Meeting</span>
+      </a>
+
+      <a href="#" class="nav-item" data-page="schedule">
+        <i class="fa-solid fa-calendar-plus"></i>
+        <span>Schedule Meeting</span>
+      </a>
+
+      <a href="#" class="nav-item" data-page="my-meetings">
+        <i class="fa-solid fa-calendar-days"></i>
+        <span>My Meetings</span>
+      </a>
+
+      <a href="#" class="nav-item" data-page="history">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+        <span>Meeting History</span>
+      </a>
+    </div>
+
+    <div class="sidebar-section">
+      <p class="sidebar-label">TOOLS</p>
+
+      <a href="#" class="nav-item" data-page="ai">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <span>Ask AI</span>
+        <span class="new-badge">AI</span>
+      </a>
+    </div>
+
+    <div class="sidebar-section">
+      <p class="sidebar-label">PERSONAL</p>
+
+      <a href="#" class="nav-item" data-page="profile">
+        <i class="fa-solid fa-user"></i>
+        <span>My Profile</span>
+      </a>
+
+      <a href="#" class="nav-item" data-page="settings">
+        <i class="fa-solid fa-gear"></i>
+        <span>Settings</span>
+      </a>
+    </div>
+
+    <div class="sidebar-bottom">
+
+      <div class="sidebar-user">
+        <img src="https://placehold.co/44x44/7055e8/ffffff?text=U" id="sidebarAvatar" alt="Profile">
+        <div class="user-details">
+          <strong id="sidebarName">Loading...</strong>
+          <small id="sidebarEmail">Loading...</small>
+        </div>
+      </div>
+
+      <button class="logout-btn" id="logoutBtn">
+        <i class="fa-solid fa-arrow-right-from-bracket"></i>
+        Sign Out
+      </button>
+
+    </div>
+
+  </aside>
+
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+
+      <div class="topbar-left">
+        <button class="menu-btn" id="menuBtn">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+
+        <div>
+          <p class="breadcrumb">Workspace / <span>Overview</span></p>
+          <h2 id="pageTitle">Dashboard</h2>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+
+        <button class="icon-btn" title="Notifications">
+          <i class="fa-regular fa-bell"></i>
+        </button>
+
+        <button class="profile-button" data-page="profile">
+          <img src="https://placehold.co/40x40/7055e8/ffffff?text=U" id="topAvatar" alt="Profile">
+        </button>
+
+      </div>
+
+    </header>
+
+
+    <!-- DASHBOARD OVERVIEW -->
+    <section class="page-section active" id="overview">
+
+      <div class="welcome-section">
+        <div>
+          <p class="welcome-date" id="currentDate">YOUR MEETING WORKSPACE</p>
+          <h1>Welcome back, <span id="welcomeName">there</span> 👋</h1>
+          <p class="welcome-description">
+            Ready to connect? Start a meeting or schedule your next conversation.
+          </p>
+        </div>
+      </div>
+
+
+      <!-- QUICK ACTIONS -->
+      <div class="quick-actions">
+
+        <button class="action-card primary-action" data-page="new-meeting">
+          <span class="action-icon">
+            <i class="fa-solid fa-video"></i>
+          </span>
+          <strong>New Meeting</strong>
+          <small>Start an instant meeting</small>
+          <i class="fa-solid fa-arrow-right action-arrow"></i>
+        </button>
+
+        <button class="action-card" data-page="join-meeting">
+          <span class="action-icon">
+            <i class="fa-solid fa-right-to-bracket"></i>
+          </span>
+          <strong>Join Meeting</strong>
+          <small>Enter a meeting code</small>
+          <i class="fa-solid fa-arrow-right action-arrow"></i>
+        </button>
+
+        <button class="action-card" data-page="schedule">
+          <span class="action-icon">
+            <i class="fa-solid fa-calendar-plus"></i>
+          </span>
+          <strong>Schedule Meeting</strong>
+          <small>Plan a future meeting</small>
+          <i class="fa-solid fa-arrow-right action-arrow"></i>
+        </button>
+
+        <button class="action-card" data-page="ai">
+          <span class="action-icon">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+          </span>
+          <strong>Ask AI</strong>
+          <small>Get help from PingMeet AI</small>
+          <i class="fa-solid fa-arrow-right action-arrow"></i>
+        </button>
+
+      </div>
+
+
+      <!-- CONTENT GRID -->
+      <div class="dashboard-grid">
+
+        <div class="content-card upcoming-card">
+
+          <div class="card-heading">
+            <div>
+              <h3>Upcoming Meetings</h3>
+              <p>Your scheduled conversations</p>
+            </div>
+
+            <button class="text-btn" data-page="my-meetings">
+              View all <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+
+          <div id="upcomingMeetings" class="empty-state">
+            <div class="empty-icon">
+              <i class="fa-regular fa-calendar"></i>
+            </div>
+            <strong>No upcoming meetings</strong>
+            <p>Your scheduled meetings will appear here.</p>
+            <button class="small-primary-btn" data-page="schedule">
+              Schedule a meeting
+            </button>
+          </div>
+
+        </div>
+
+
+        <div class="content-card history-card">
+
+          <div class="card-heading">
+            <div>
+              <h3>Recent Activity</h3>
+              <p>Your recent meeting activity</p>
+            </div>
+
+            <button class="text-btn" data-page="history">
+              View all <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+
+          <div id="recentActivity" class="empty-state">
+            <div class="empty-icon">
+              <i class="fa-solid fa-clock-rotate-left"></i>
+            </div>
+            <strong>No recent activity</strong>
+            <p>Your meeting history will appear here.</p>
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <!-- BOTTOM BANNER -->
+      <div class="ai-banner">
+
+        <div class="ai-banner-icon">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+        </div>
+
+        <div>
+          <h3>Meet smarter with PingMeet AI</h3>
+          <p>Get help preparing agendas, writing invitations and planning meetings.</p>
+        </div>
+
+        <button class="banner-btn" data-page="ai">
+          Ask AI <i class="fa-solid fa-arrow-right"></i>
+        </button>
+
+      </div>
+
+    </section>
+
+
+    <!-- NEW MEETING -->
+    <section class="page-section" id="new-meeting">
+      <div class="content-card feature-page">
+        <div class="large-feature-icon">
+          <i class="fa-solid fa-video"></i>
+        </div>
+        <h2>Start a New Meeting</h2>
+        <p>Create an instant meeting and invite people using a meeting link.</p>
+        <button class="primary-btn" id="startMeetingBtn">
+          <i class="fa-solid fa-video"></i> Start Meeting
+        </button>
+      </div>
+    </section>
+
+
+    <!-- JOIN MEETING -->
+    <section class="page-section" id="join-meeting">
+      <div class="content-card feature-page">
+        <div class="large-feature-icon">
+          <i class="fa-solid fa-right-to-bracket"></i>
+        </div>
+        <h2>Join a Meeting</h2>
+        <p>Enter the meeting ID or meeting code shared with you.</p>
+
+        <form id="joinMeetingForm" class="meeting-form">
+          <input
+            type="text"
+            id="meetingCode"
+            placeholder="Enter meeting ID"
+            required
+          >
+          <button type="submit" class="primary-btn">
+            Join Meeting
+          </button>
+        </form>
+
+      </div>
+    </section>
+
+
+    <!-- SCHEDULE MEETING -->
+    <section class="page-section" id="schedule">
+      <div class="content-card form-card">
+        <h2>Schedule a Meeting</h2>
+        <p>Create a meeting for a future date and time.</p>
+
+        <form id="scheduleForm" class="meeting-form">
+
+          <label for="meetingTitle">Meeting Title</label>
+          <input type="text" id="meetingTitle" placeholder="Team meeting" required>
+
+          <label for="meetingDescription">Description</label>
+          <textarea id="meetingDescription" placeholder="What is this meeting about?"></textarea>
+
+          <label for="meetingDate">Date and Time</label>
+          <input type="datetime-local" id="meetingDate" required>
+
+          <button type="submit" class="primary-btn">
+            <i class="fa-solid fa-calendar-plus"></i>
+            Schedule Meeting
+          </button>
+
+        </form>
+      </div>
+    </section>
+
+
+    <!-- MY MEETINGS -->
+    <section class="page-section" id="my-meetings">
+      <div class="content-card">
+        <div class="card-heading">
+          <div>
+            <h2>My Meetings</h2>
+            <p>Meetings you have scheduled</p>
+          </div>
+          <button class="small-primary-btn" data-page="schedule">
+            <i class="fa-solid fa-plus"></i> Schedule
+          </button>
+        </div>
+
+        <div id="allMeetings" class="empty-state">
+          <i class="fa-regular fa-calendar empty-icon"></i>
+          <strong>No meetings yet</strong>
+          <p>Your scheduled meetings will appear here.</p>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- MEETING HISTORY -->
+    <section class="page-section" id="history">
+      <div class="content-card">
+        <h2>Meeting History</h2>
+        <p>Review your previous meetings.</p>
+
+        <div id="meetingHistory" class="empty-state">
+          <i class="fa-solid fa-clock-rotate-left empty-icon"></i>
+          <strong>No meeting history</strong>
+          <p>Completed meetings will appear here.</p>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ASK AI -->
+    <section class="page-section" id="ai">
+      <div class="content-card ai-page">
+        <div class="large-feature-icon">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+        </div>
+
+        <h2>Ask PingMeet AI</h2>
+        <p>Get help preparing meeting agendas, invitations and more.</p>
+
+        <div class="ai-chat-box" id="aiMessages">
+          <div class="ai-message">
+            Hello! I'm PingMeet AI. How can I help you today?
+          </div>
+        </div>
+
+        <form id="aiForm" class="ai-input-form">
+          <input
+            type="text"
+            id="aiInput"
+            placeholder="Ask me anything..."
+            required
+          >
+          <button type="submit" aria-label="Send message">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </div>
+    </section>
+
+
+    <!-- PROFILE -->
+    <section class="page-section" id="profile">
+      <div class="content-card form-card">
+
+        <h2>My Profile</h2>
+        <p>Manage your PingMeet account information.</p>
+
+        <div class="profile-edit-avatar">
+          <img src="https://placehold.co/100x100/7055e8/ffffff?text=U" id="profileAvatar" alt="Profile">
+        </div>
+
+        <form id="profileForm" class="meeting-form">
+
+          <label for="profilePhoto">Profile Photo URL</label>
+          <input type="url" id="profilePhoto" placeholder="https://example.com/photo.jpg">
+
+          <label for="profileName">Full Name</label>
+          <input type="text" id="profileName" placeholder="Your name" required>
+
+          <label for="profileEmail">Email Address</label>
+          <input type="email" id="profileEmail" readonly>
+
+          <button type="submit" class="primary-btn">
+            <i class="fa-solid fa-floppy-disk"></i>
+            Save Changes
+          </button>
+
+        </form>
+      </div>
+    </section>
+
+
+    <!-- SETTINGS -->
+    <section class="page-section" id="settings">
+      <div class="content-card">
+        <h2>Settings</h2>
+        <p>Manage your account preferences.</p>
+        <div class="settings-item">
+          <i class="fa-solid fa-user-shield"></i>
+          <div>
+            <strong>Account Security</strong>
+            <p>Your account is protected by Supabase Authentication.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+</div>
+
+<script type="module" src="js/dashboard.js"></script>
+
+</body>
+</html>
