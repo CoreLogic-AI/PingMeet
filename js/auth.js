@@ -1,116 +1,94 @@
-import { initializeApp } from "https://gstatic.com";
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  updateProfile,
-  GoogleAuthProvider,
-  signInWithPopup
-} from "https://gstatic.com";
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  serverTimestamp
-} from "https://gstatic.com";
 
-// 1. Replace with your own Firebase config
-const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_https://firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_https://appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
-};
+import { supabase } from "./supabase.js";
 
-// 2. Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const googleProvider = new GoogleAuthProvider();
-
-// 3. DOM Elements (matching your HTML IDs)
-const googleBtn = document.getElementById("googleBtn");
-const signupForm = document.getElementById("signupForm");
-const signupBtn = document.getElementById("signupBtn");
+const form = document.getElementById("signupForm");
 const message = document.getElementById("message");
+const googleBtn = document.getElementById("googleBtn");
+const signupBtn = document.getElementById("signupBtn");
 
-// 4. Helper Functions
-function showMessage(text, isError = true) {
+function showMessage(text, success = false) {
   if (!message) return;
+
   message.textContent = text;
-  message.style.color = isError ? "#ef4444" : "#22c55e";
+  message.style.color = success ? "#54e6ae" : "#ff7188";
 }
 
-async function saveUser(user, fullName) {
-  await setDoc(
-    doc(db, "users", user.uid),
-    {
-      uid: user.uid,
-      name: fullName,
-      email: user.email,
-      createdAt: serverTimestamp()
-    },
-    { merge: true }
-  );
+function setLoading(button, loading, originalText) {
+  if (!button) return;
+
+  button.disabled = loading;
+  button.textContent = loading ? "Please wait..." : originalText;
 }
 
-// 5. Email/Password Sign-Up Handler
-signupForm?.addEventListener("submit", async (e) => {
-  e.preventDefault();
+// Email and password signup
+form?.addEventListener("submit", async (event) => {
+  event.preventDefault();
 
-  const fullName = document.getElementById("name").value.trim();
+  const name = document.getElementById("name").value.trim();
   const email = document.getElementById("email").value.trim();
   const password = document.getElementById("password").value;
-  const confirmPassword = document.getElementById("confirmPassword").value;
+  const confirmPassword =
+    document.getElementById("confirmPassword").value;
 
-  if (password !== confirmPassword) {
-    showMessage("Passwords do not match.");
-    return;
+  if (!name) {
+    return showMessage("Please enter your name.");
   }
 
-  signupBtn.disabled = true;
-  signupBtn.textContent = "Creating account...";
+  if (password.length < 6) {
+    return showMessage("Password must be at least 6 characters.");
+  }
+
+  if (password !== confirmPassword) {
+    return showMessage("Passwords do not match.");
+  }
+
+  setLoading(signupBtn, true, "Create Account");
 
   try {
-    const result = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(result.user, { displayName: fullName });
-    await saveUser(result.user, fullName);
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: name
+        }
+      }
+    });
 
-    window.location.href = "dashboard.html";
+    if (error) throw error;
+
+    if (data.session) {
+      window.location.href = "./dashboard.html";
+    } else {
+      showMessage(
+        "Account created! Check your email to confirm your account.",
+        true
+      );
+    }
   } catch (error) {
-    console.error("Signup Error:", error);
-    showMessage(error.code + ": " + error.message);
-
-    signupBtn.disabled = false;
-    signupBtn.innerHTML = 'Create Account <i class="fa-solid fa-arrow-right"></i>';
+    console.error("Signup error:", error);
+    showMessage(error.message);
+  } finally {
+    setLoading(signupBtn, false, "Create Account");
   }
 });
 
-// 6. Your Exact Google Sign-In Handler
+// Google signup
 googleBtn?.addEventListener("click", async () => {
-  googleBtn.disabled = true;
-  googleBtn.textContent = "Connecting to Google...";
+  setLoading(googleBtn, true, "Connecting to Google");
 
   try {
-    const result = await signInWithPopup(auth, googleProvider);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: new URL("./dashboard.html", window.location.href).href
+      }
+    });
 
-    await saveUser(
-      result.user,
-      result.user.displayName || "PingMeet User"
-    );
-
-    window.location.href = "dashboard.html";
-
+    if (error) throw error;
   } catch (error) {
-    console.error("Google Sign-in Error:", error);
-
-    showMessage(
-      error.code + ": " + error.message
-    );
-
-    googleBtn.disabled = false;
-    googleBtn.innerHTML =
-      '<i class="fa-brands fa-google"></i> Continue with Google';
+    console.error("Google signup error:", error);
+    showMessage(error.message);
+    setLoading(googleBtn, false, "Continue with Google");
   }
 });
