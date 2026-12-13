@@ -1,145 +1,21 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PingMeet - Video Meetings</title>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-</head>
-<body>
+<script type="module">
+  import { supabase } from "./js/supabase.js";
 
-  <nav class="navbar">
-    <a href="index.html" class="brand">
-      <span class="brand-icon"><i class="fa-solid fa-video"></i></span>
-      PingMeet
-    </a>
-    <div class="nav-links">
-      <a href="#features">Features</a>
-      <a href="#about">About</a>
-      <a href="signup.html" class="nav-signup">Get Started</a>
-    </div>
-  </nav>
+  const { data: { session }, error } =
+    await supabase.auth.getSession();
 
-  <main class="hero">
-    <div class="hero-content">
-      <div class="tag">
-        <i class="fa-solid fa-circle"></i>
-        YOUR OWN VIDEO MEETING PLATFORM
-      </div>
+  if (error) {
+    console.error("Session error:", error);
+  }
 
-      <h1>Meet anyone,<br>
-        <span>anywhere.</span>
-      </h1>
+  const joinButton = document.querySelector(
+    '.hero-buttons a[href="dashboard.html"]'
+  );
 
-      <p class="description">
-        Experience seamless video meetings with crystal-clear
-        audio, real-time video and powerful collaboration tools.
-        Connect with everyone, from anywhere.
-      </p>
-
-      <div class="hero-buttons">
-        <a href="signup.html" class="primary-btn">
-          Get Started <i class="fa-solid fa-arrow-right"></i>
-        </a>
-        <a href="dashboard.html" class="secondary-btn">
-          Join a Meeting
-        </a>
-      </div>
-
-      <div class="features-mini">
-        <span><i class="fa-solid fa-check"></i> HD Video</span>
-        <span><i class="fa-solid fa-check"></i> Live Audio</span>
-        <span><i class="fa-solid fa-check"></i> Easy to Use</span>
-      </div>
-    </div>
-
-    <div class="hero-visual">
-      <div class="visual-glow"></div>
-      <div class="meeting-card">
-        <div class="meeting-top">
-          <span><i class="fa-solid fa-circle"></i> LIVE MEETING</span>
-          <span class="meeting-time">00:24:18</span>
-        </div>
-
-        <div class="video-grid">
-          <div class="video-tile tile-one">
-            <i class="fa-solid fa-user"></i>
-            <span>Alex</span>
-          </div>
-          <div class="video-tile tile-two">
-            <i class="fa-solid fa-user"></i>
-            <span>Sarah</span>
-          </div>
-          <div class="video-tile tile-three">
-            <i class="fa-solid fa-user"></i>
-            <span>David</span>
-          </div>
-          <div class="video-tile tile-four">
-            <i class="fa-solid fa-user"></i>
-            <span>You</span>
-          </div>
-        </div>
-
-        <div class="meeting-controls">
-          <span><i class="fa-solid fa-microphone"></i></span>
-          <span><i class="fa-solid fa-video"></i></span>
-          <span><i class="fa-solid fa-desktop"></i></span>
-          <span><i class="fa-solid fa-comment"></i></span>
-          <span class="end-call"><i class="fa-solid fa-phone"></i></span>
-        </div>
-      </div>
-      <div class="floating-label">
-        <i class="fa-solid fa-shield-halved"></i>
-        Private meetings
-      </div>
-    </div>
-  </main>
-
-  <section class="features-section" id="features">
-    <div class="section-heading">
-      <span>POWERFUL FEATURES</span>
-      <h2>Everything you need to connect.</h2>
-      <p>One platform for all your conversations.</p>
-    </div>
-
-    <div class="feature-cards">
-      <div class="feature-card">
-        <i class="fa-solid fa-video"></i>
-        <h3>HD Video Calls</h3>
-        <p>Enjoy real-time video communication powered by WebRTC.</p>
-      </div>
-
-      <div class="feature-card">
-        <i class="fa-solid fa-microphone"></i>
-        <h3>Crystal Clear Audio</h3>
-        <p>Talk naturally with live microphone and audio controls.</p>
-      </div>
-
-      <div class="feature-card">
-        <i class="fa-solid fa-desktop"></i>
-        <h3>Screen Sharing</h3>
-        <p>Share your screen during meetings and collaborate.</p>
-      </div>
-
-      <div class="feature-card">
-        <i class="fa-solid fa-comments"></i>
-        <h3>Live Chat</h3>
-        <p>Send messages to participants during meetings.</p>
-      </div>
-    </div>
-  </section>
-
-  <footer id="about">
-    <a href="index.html" class="brand">
-      <span class="brand-icon"><i class="fa-solid fa-video"></i></span>
-      PingMeet
-    </a>
-    <p>© 2026 PingMeet. Connect without limits.</p>
-  </footer>
-
-</body>
-</html>
+  if (joinButton) {
+    joinButton.href = session
+      ? "dashboard.html"
+      : "signup.html";
+  }
+</script>
