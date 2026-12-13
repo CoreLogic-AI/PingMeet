@@ -1,16 +1,17 @@
 
 import { supabase } from "./supabase.js";
 
-const form = document.getElementById("signupForm");
-const message = document.getElementById("message");
-const googleBtn = document.getElementById("googleBtn");
-const signupBtn = document.getElementById("signupBtn");
+const $ = (id) => document.getElementById(id);
 
-function showMessage(text, success = false) {
-  if (!message) return;
+function showMessage(message, isError = false) {
+  const messageBox = $("message");
 
-  message.textContent = text;
-  message.style.color = success ? "#54e6ae" : "#ff7188";
+  if (messageBox) {
+    messageBox.textContent = message;
+    messageBox.style.color = isError ? "#ff6b6b" : "#7ee2a8";
+  } else {
+    alert(message);
+  }
 }
 
 function setLoading(button, loading, originalText) {
@@ -20,29 +21,36 @@ function setLoading(button, loading, originalText) {
   button.textContent = loading ? "Please wait..." : originalText;
 }
 
-// Email and password signup
-form?.addEventListener("submit", async (event) => {
+function getDashboardUrl() {
+  return new URL("dashboard.html", window.location.href).toString();
+}
+
+// EMAIL SIGN UP
+$("signupForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const name = document.getElementById("name").value.trim();
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-  const confirmPassword =
-    document.getElementById("confirmPassword").value;
+  const name = $("name")?.value.trim() || "";
+  const email = $("email")?.value.trim() || "";
+  const password = $("password")?.value || "";
+  const confirmPassword = $("confirmPassword")?.value || "";
+  const button = $("signupBtn");
 
-  if (!name) {
-    return showMessage("Please enter your name.");
+  if (!name || !email || !password) {
+    showMessage("Please fill in all required fields.", true);
+    return;
   }
 
   if (password.length < 6) {
-    return showMessage("Password must be at least 6 characters.");
+    showMessage("Password must contain at least 6 characters.", true);
+    return;
   }
 
   if (password !== confirmPassword) {
-    return showMessage("Passwords do not match.");
+    showMessage("Passwords do not match.", true);
+    return;
   }
 
-  setLoading(signupBtn, true, "Create Account");
+  setLoading(button, true, "Create Account");
 
   try {
     const { data, error } = await supabase.auth.signUp({
@@ -51,44 +59,97 @@ form?.addEventListener("submit", async (event) => {
       options: {
         data: {
           full_name: name
-        }
+        },
+        emailRedirectTo: getDashboardUrl()
       }
     });
 
     if (error) throw error;
 
     if (data.session) {
-      window.location.href = "./dashboard.html";
+      window.location.replace(getDashboardUrl());
     } else {
       showMessage(
-        "Account created! Check your email to confirm your account.",
-        true
+        "Account created! Check your email to confirm your account before signing in."
       );
     }
   } catch (error) {
     console.error("Signup error:", error);
-    showMessage(error.message);
+    showMessage(error.message || "Could not create your account.", true);
   } finally {
-    setLoading(signupBtn, false, "Create Account");
+    setLoading(button, false, "Create Account");
   }
 });
 
-// Google signup
-googleBtn?.addEventListener("click", async () => {
-  setLoading(googleBtn, true, "Connecting to Google");
+// EMAIL LOGIN
+$("loginForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const email = $("email")?.value.trim() || "";
+  const password = $("password")?.value || "";
+  const button = $("loginBtn");
+
+  if (!email || !password) {
+    showMessage("Enter your email and password.", true);
+    return;
+  }
+
+  setLoading(button, true, "Sign In");
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) throw error;
+
+    if (data.session) {
+      window.location.replace(getDashboardUrl());
+    } else {
+      showMessage("Login succeeded, but no session was returned.", true);
+    }
+  } catch (error) {
+    console.error("Login error:", error);
+    showMessage(error.message || "Could not sign in.", true);
+  } finally {
+    setLoading(button, false, "Sign In");
+  }
+});
+
+// GOOGLE LOGIN
+async function signInWithGoogle(button) {
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Connecting to Google...";
+  }
 
   try {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: new URL("./dashboard.html", window.location.href).href
+        redirectTo: getDashboardUrl()
       }
     });
 
     if (error) throw error;
+
+    // Supabase redirects the browser to Google.
   } catch (error) {
-    console.error("Google signup error:", error);
-    showMessage(error.message);
-    setLoading(googleBtn, false, "Continue with Google");
+    console.error("Google login error:", error);
+    showMessage(error.message || "Google sign-in failed.", true);
+
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Continue with Google";
+    }
   }
+}
+
+$("googleBtn")?.addEventListener("click", () => {
+  signInWithGoogle($("googleBtn"));
+});
+
+$("googleLoginBtn")?.addEventListener("click", () => {
+  signInWithGoogle($("googleLoginBtn"));
 });
