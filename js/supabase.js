@@ -3,9 +3,19 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 
 const SUPABASE_URL = "https://olgrkzdxiuedvqcoigpl.supabase.co";
 
-const SUPABASE_ANON_KEY = "sb_publishable_moKdUK2Lj6V1K_ZCZaC-XQ_80VZj6Nb";
+// Use the exact publishable key from your Supabase project.
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_moKdUK2Lj6V1KZ_CZaC-XQ_80VZj6Nb";
 
 export const supabase = createClient(
   SUPABASE_URL,
-  SUPABASE_ANON_KEY
+  SUPABASE_PUBLISHABLE_KEY,
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      flowType: "pkce"
+    }
+  }
 );
