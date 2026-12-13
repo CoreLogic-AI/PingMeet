@@ -1,0 +1,72 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account | PingMeet</title>
+  <link rel="stylesheet" href="css/auth.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-left">
+      <a class="brand" href="index.html">
+        <span class="brand-icon"><i class="fa-solid fa-video"></i></span>
+        PingMeet
+      </a>
+
+      <div class="auth-message">
+        <h1>Connect with<br><span>the world.</span></h1>
+        <p>Create your account and experience seamless video meetings.</p>
+        <div class="auth-points">
+          <p><i class="fa-solid fa-check-circle"></i> Free video meetings</p>
+          <p><i class="fa-solid fa-check-circle"></i> Crystal-clear audio</p>
+          <p><i class="fa-solid fa-check-circle"></i> Simple and secure</p>
+        </div>
+      </div>
+      <p class="copyright">© 2026 PingMeet</p>
+    </div>
+
+    <div class="auth-right">
+      <div class="auth-box">
+        <h2>Create your account</h2>
+        <p class="subtitle">Join PingMeet today.</p>
+
+        <button class="google-btn" id="googleBtn">
+          <i class="fa-brands fa-google"></i>
+          Continue with Google
+        </button>
+
+        <div class="separator"><span>OR SIGN UP WITH EMAIL</span></div>
+
+        <form id="signupForm">
+          <label>Full name</label>
+          <input type="text" id="name" placeholder="Enter your name" required>
+
+          <label>Email address</label>
+          <input type="email" id="email" placeholder="you@example.com" required>
+
+          <label>Password</label>
+          <input type="password" id="password" placeholder="At least 6 characters" minlength="6" required>
+
+          <label>Confirm password</label>
+          <input type="password" id="confirmPassword" placeholder="Confirm your password" required>
+
+          <button type="submit" class="submit-btn" id="signupBtn">
+            Create Account <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </form>
+
+        <p id="message" class="message"></p>
+
+        <p class="switch-auth">
+          Already have an account? <a href="login.html">Sign in</a>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/auth.js"></script>
+</body>
+</html>
