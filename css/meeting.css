@@ -1,0 +1,73 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #10111a;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+.meeting-header {
+  height: 65px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #191a27;
+}
+
+.meeting-header h2 {
+  margin: 0;
+}
+
+#connectionStatus {
+  color: #a5a5b5;
+  font-size: 14px;
+}
+
+.meeting-container {
+  padding: 20px;
+}
+
+.video-grid {
+  min-height: 65vh;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 15px;
+}
+
+.meeting-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 25px;
+}
+
+.meeting-controls button {
+  padding: 14px 20px;
+  border: 0;
+  border-radius: 10px;
+  background: #292b3b;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.meeting-controls button:hover {
+  background: #41445b;
+}
+
+.meeting-controls .leave-button {
+  background: #e53945;
+}
+
+@media (max-width: 600px) {
+  .meeting-controls button {
+    flex: 1 1 40%;
+  }
+}
