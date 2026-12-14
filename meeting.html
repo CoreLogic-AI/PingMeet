@@ -1,0 +1,35 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meeting | PingMeet</title>
+  <link rel="stylesheet" href="css/meeting.css">
+</head>
+<body>
+
+  <header class="meeting-header">
+    <h2>PingMeet</h2>
+    <span id="connectionStatus">Connecting...</span>
+  </header>
+
+  <main class="meeting-container">
+
+    <section id="videoGrid" class="video-grid">
+      <!-- Participant video elements will appear here -->
+    </section>
+
+    <section class="meeting-controls">
+      <button id="micButton">🎙️ Microphone</button>
+      <button id="cameraButton">📷 Camera</button>
+      <button id="screenButton">🖥️ Share Screen</button>
+      <button id="leaveButton" class="leave-button">Leave Meeting</button>
+    </section>
+
+  </main>
+
+  <script type="module" src="js/meeting.js"></script>
+
+</body>
+</html>
