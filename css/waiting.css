@@ -1,0 +1,390 @@
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #f4f5f7;
+  background: #101318;
+}
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 50% 40%, #202938 0%, transparent 55%),
+    #101318;
+}
+
+.waiting-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.waiting-header {
+  height: 76px;
+  padding: 0 5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #272c34;
+}
+
+.waiting-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: #fff;
+  font-size: 21px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.brand-logo {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  background: #7357ed;
+  border-radius: 11px;
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.security-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a7b0bd;
+  font-size: 13px;
+}
+
+.security-label svg,
+.waiting-footer-note svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #8b9aaf;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.waiting-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 50px 20px;
+}
+
+.waiting-card {
+  width: 100%;
+  max-width: 490px;
+  padding: 42px;
+  background: #191e26;
+  border: 1px solid #303744;
+  border-radius: 23px;
+  text-align: center;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, .25);
+}
+
+.waiting-animation {
+  height: 125px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+}
+
+.waiting-circle {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  border: 1px solid rgba(126, 103, 255, .3);
+  border-radius: 50%;
+}
+
+.waiting-circle-one {
+  animation: pulse 2.5s infinite;
+}
+
+.waiting-circle-two {
+  animation: pulse 2.5s infinite .8s;
+}
+
+.waiting-icon {
+  position: relative;
+  z-index: 1;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  background: #292544;
+  border: 1px solid #51428c;
+}
+
+.waiting-icon svg {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: #a795ff;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(.8);
+    opacity: .7;
+  }
+
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+.waiting-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 20px;
+  background: #25243a;
+  color: #b7a9ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  background: #9b83ff;
+  border-radius: 50%;
+  box-shadow: 0 0 10px #9b83ff;
+}
+
+.waiting-card h1 {
+  margin-top: 23px;
+  font-size: 28px;
+  letter-spacing: -.7px;
+}
+
+.waiting-description {
+  margin: 12px auto 28px;
+  max-width: 350px;
+  color: #9ba4b2;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.waiting-meeting-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 19px 10px;
+  border: 1px solid #303744;
+  border-radius: 13px;
+  background: #151a21;
+  text-align: left;
+}
+
+.meeting-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.info-label {
+  color: #788394;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.meeting-info-item strong {
+  color: #f1f3f7;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.meeting-info-divider {
+  height: 35px;
+  width: 1px;
+  background: #343b47;
+}
+
+.waiting-progress {
+  margin-top: 25px;
+}
+
+.progress-line {
+  height: 4px;
+  background: #303744;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.progress-line span {
+  display: block;
+  width: 35%;
+  height: 100%;
+  border-radius: inherit;
+  background: #8067f5;
+  animation: progress 2s ease-in-out infinite alternate;
+}
+
+@keyframes progress {
+  from {
+    width: 15%;
+  }
+
+  to {
+    width: 85%;
+  }
+}
+
+.waiting-progress p {
+  margin-top: 11px;
+  color: #909aaa;
+  font-size: 12px;
+}
+
+.waiting-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 27px;
+  padding: 15px;
+  background: #151a21;
+  border: 1px solid #303744;
+  border-radius: 13px;
+  text-align: left;
+}
+
+.user-avatar {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #4b3c91;
+  color: #fff;
+  border-radius: 50%;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.waiting-user-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.waiting-user-details strong {
+  font-size: 13px;
+}
+
+.waiting-user-details span {
+  color: #909aaa;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.waiting-error {
+  margin-top: 17px;
+  padding: 12px;
+  border: 1px solid #763f47;
+  border-radius: 10px;
+  background: #382126;
+  color: #ffb7bd;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cancel-waiting-button {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: transparent;
+  border: 1px solid #424957;
+  border-radius: 11px;
+  color: #c1c8d2;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.cancel-waiting-button:hover {
+  background: #292e37;
+  color: #fff;
+}
+
+.cancel-waiting-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.waiting-footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 23px;
+  color: #8994a3;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.waiting-footer {
+  min-height: 58px;
+  padding: 0 5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #272c34;
+  color: #727d8c;
+  font-size: 11px;
+}
+
+@media (max-width: 600px) {
+  .waiting-header {
+    padding: 0 18px;
+  }
+
+  .security-label {
+    font-size: 11px;
+  }
+
+  .waiting-card {
+    padding: 30px 20px;
+  }
+
+  .waiting-card h1 {
+    font-size: 24px;
+  }
+
+  .waiting-footer {
+    padding: 0 18px;
+  }
+}
