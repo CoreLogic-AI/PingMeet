@@ -4,87 +4,345 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#17191c">
-  <title>PingMeet | Meeting</title>
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Join your PingMeet video meeting.">
+  <title>PingMeet | Before Joining</title>
   <link rel="stylesheet" href="css/meeting.css">
 </head>
 
-<body>
-  <div class="meeting-app">
+<body class="lobby-page">
 
-    <header class="topbar">
-      <div class="brand">
+  <div class="lobby-app">
+
+    <!-- HEADER -->
+    <header class="lobby-header">
+
+      <a href="dashboard.html" class="lobby-brand">
         <div class="brand-logo">P</div>
         <span>PingMeet</span>
+      </a>
+
+      <div class="lobby-meeting-info">
+        <span class="info-label">MEETING INFORMATION</span>
+
+        <strong id="meetingTitle">Loading meeting...</strong>
+
+        <div class="meeting-code-row">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <path d="M14 14h3v3h-3zM19 14v2m-5 3v2m5-2h2v2h-2"/>
+          </svg>
+          <span id="meetingCode">Meeting ID: Loading...</span>
+        </div>
       </div>
 
-      <div class="meeting-info">
-        <span class="meeting-live-dot"></span>
-        <span id="meetingTitle">Video meeting</span>
-        <span class="meeting-divider"></span>
-        <span id="connectionStatus">Connecting...</span>
-      </div>
+      <a href="dashboard.html" class="back-dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m15 18-6-6 6-6"/>
+        </svg>
+        Back to dashboard
+      </a>
 
-      <div class="top-actions">
-        <button class="icon-button" title="Meeting information" aria-label="Meeting information">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
-        </button>
-      </div>
     </header>
 
-    <main class="meeting-main">
-      <section class="video-grid" id="videoGrid" aria-label="Meeting participants">
-        <div class="waiting-message" id="waitingMessage">
-          <div class="waiting-spinner"></div>
-          <p>Preparing your meeting...</p>
+
+    <!-- MAIN CONTENT -->
+    <main class="lobby-main">
+
+      <!-- CAMERA PREVIEW SECTION -->
+      <section class="preview-section">
+
+        <div class="preview-heading">
+
+          <div>
+            <h1>Ready to join?</h1>
+            <p>Check your camera and microphone before entering.</p>
+          </div>
+
+          <div class="device-status" id="deviceStatus">
+            <span class="status-dot"></span>
+            Checking devices...
+          </div>
+
         </div>
+
+
+        <!-- CAMERA PREVIEW -->
+        <div class="camera-preview" id="cameraPreview">
+
+          <video
+            id="localVideo"
+            autoplay
+            playsinline
+            muted>
+          </video>
+
+          <!-- CAMERA OFF PLACEHOLDER -->
+          <div class="camera-placeholder" id="cameraPlaceholder">
+
+            <div class="placeholder-avatar" id="userAvatar">
+              P
+            </div>
+
+            <p>Your camera is off</p>
+
+          </div>
+
+
+          <!-- PREVIEW OVERLAY -->
+          <div class="preview-overlay">
+
+            <span class="preview-label">
+              Your camera preview
+            </span>
+
+            <span class="preview-quality" id="videoQuality">
+              Camera initializing
+            </span>
+
+          </div>
+
+
+          <!-- CAMERA CONTROLS -->
+          <div class="preview-controls">
+
+            <button
+              id="micButton"
+              class="preview-control active"
+              type="button"
+              title="Turn microphone off"
+              aria-label="Toggle microphone"
+              aria-pressed="true">
+
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="13" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <path d="M12 17v5m-4 0h8"/>
+              </svg>
+
+            </button>
+
+
+            <button
+              id="cameraButton"
+              class="preview-control active"
+              type="button"
+              title="Turn camera off"
+              aria-label="Toggle camera"
+              aria-pressed="true">
+
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="6" width="13" height="12" rx="2"/>
+                <path d="m16 10 5-3v10l-5-3"/>
+              </svg>
+
+            </button>
+
+          </div>
+
+        </div>
+
+
+        <!-- DEVICE SETTINGS -->
+        <div class="device-settings">
+
+          <div class="device-setting">
+
+            <label for="microphoneSelect">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="13" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <path d="M12 17v5m-4 0h8"/>
+              </svg>
+              Microphone
+            </label>
+
+            <select id="microphoneSelect">
+              <option value="">Default microphone</option>
+            </select>
+
+          </div>
+
+
+          <div class="device-setting">
+
+            <label for="speakerSelect">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4V5Z"/>
+                <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                <path d="M19 5a10 10 0 0 1 0 14"/>
+              </svg>
+              Speaker
+            </label>
+
+            <select id="speakerSelect">
+              <option value="">Default speaker</option>
+            </select>
+
+          </div>
+
+
+          <div class="device-setting">
+
+            <label for="cameraSelect">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="6" width="13" height="12" rx="2"/>
+                <path d="m16 10 5-3v10l-5-3"/>
+              </svg>
+              Camera
+            </label>
+
+            <select id="cameraSelect">
+              <option value="">Default camera</option>
+            </select>
+
+          </div>
+
+        </div>
+
       </section>
+
+
+
+      <!-- JOIN SECTION -->
+      <aside class="join-section">
+
+        <div class="join-card">
+
+          <div class="join-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v3m0 12v3M3 12h3m12 0h3"/>
+              <path d="m5.6 5.6 2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/>
+            </svg>
+          </div>
+
+
+          <h2>Almost there!</h2>
+
+          <p class="join-description">
+            Your camera and microphone are ready.
+            Ask to join when you are comfortable.
+          </p>
+
+
+          <!-- USER PROFILE -->
+          <div class="join-user-info">
+
+            <div class="user-avatar" id="profileAvatar">
+              P
+            </div>
+
+            <div class="user-details">
+              <strong id="profileName">Loading profile...</strong>
+              <span id="profileEmail">Please wait</span>
+            </div>
+
+          </div>
+
+
+          <!-- DEVICE STATUS -->
+          <div class="join-options">
+
+            <div class="join-option">
+
+              <div class="option-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="2" width="6" height="13" rx="3"/>
+                  <path d="M5 10a7 7 0 0 0 14 0"/>
+                  <path d="M12 17v5m-4 0h8"/>
+                </svg>
+              </div>
+
+              <span>Microphone</span>
+
+              <strong id="micStatus">On</strong>
+
+            </div>
+
+
+            <div class="join-option">
+
+              <div class="option-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="6" width="13" height="12" rx="2"/>
+                  <path d="m16 10 5-3v10l-5-3"/>
+                </svg>
+              </div>
+
+              <span>Camera</span>
+
+              <strong id="cameraStatus">On</strong>
+
+            </div>
+
+          </div>
+
+
+          <!-- ASK TO JOIN -->
+          <button
+            id="askToJoinButton"
+            class="ask-join-button"
+            type="button">
+
+            <span>Ask to Join</span>
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h14m-7-7 7 7-7 7"/>
+            </svg>
+
+          </button>
+
+
+          <p class="join-notice" id="joinNotice">
+            The host may need to admit you before you can enter.
+          </p>
+
+
+          <button
+            id="cancelJoinButton"
+            class="cancel-button"
+            type="button">
+
+            Cancel and return to dashboard
+
+          </button>
+
+        </div>
+
+
+        <!-- SECURITY INFORMATION -->
+        <div class="privacy-note">
+
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+
+          <span>Your meeting is protected by PingMeet security.</span>
+
+        </div>
+
+      </aside>
+
     </main>
 
-    <footer class="bottom-bar">
-      <div class="meeting-time">
-        <span class="time-dot"></span>
-        <span id="meetingClock">Meeting in progress</span>
-      </div>
 
-      <div class="control-group">
-        <button id="micButton" class="control-button" type="button" title="Toggle microphone">
-          <span class="control-icon">
-            <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg>
-          </span>
-          <span class="control-label">Microphone</span>
-        </button>
+    <!-- FOOTER -->
+    <footer class="lobby-footer">
 
-        <button id="cameraButton" class="control-button" type="button" title="Toggle camera">
-          <span class="control-icon">
-            <svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
-          </span>
-          <span class="control-label">Camera</span>
-        </button>
+      <span>© PingMeet</span>
 
-        <button id="screenButton" class="control-button" type="button" title="Share screen">
-          <span class="control-icon">
-            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
-          </span>
-          <span class="control-label">Present</span>
-        </button>
+      <span>Video meetings made simple.</span>
 
-        <button id="leaveButton" class="control-button leave-button" type="button" title="Leave meeting">
-          <span class="control-icon">
-            <svg viewBox="0 0 24 24"><path d="M4 14.5a13 13 0 0 1 16 0l-2.5 3.5-3.5-2v-2h-4v2l-3.5 2L4 14.5Z"/></svg>
-          </span>
-          <span class="control-label">Leave</span>
-        </button>
-      </div>
-
-      <div class="bottom-status">
-        <span class="secure-icon">●</span>
-        <span>Secure meeting</span>
-      </div>
     </footer>
 
   </div>
 
+
+  <!-- MEETING JAVASCRIPT -->
   <script type="module" src="js/meeting.js"></script>
+
 </body>
 </html>
