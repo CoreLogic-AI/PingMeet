@@ -5,13 +5,15 @@ import { supabase } from "./supabase.js";
 // 1. ELEMENTS
 // ========================================
 
-const videoGrid = document.getElementById("videoGrid");
-const statusText = document.getElementById("connectionStatus");
+const $ = (id) => document.getElementById(id);
 
-const micButton = document.getElementById("micButton");
-const cameraButton = document.getElementById("cameraButton");
-const screenButton = document.getElementById("screenButton");
-const leaveButton = document.getElementById("leaveButton");
+const videoGrid = $("videoGrid");
+const statusText = $("connectionStatus");
+
+const micButton = $("micButton");
+const cameraButton = $("cameraButton");
+const screenButton = $("screenButton");
+const leaveButton = $("leaveButton");
 
 const meetingId = new URLSearchParams(location.search).get("id");
 
@@ -19,16 +21,19 @@ const meetingId = new URLSearchParams(location.search).get("id");
 // 2. WEBRTC CONFIGURATION
 // ========================================
 
-// STUN helps peers discover direct network paths.
-// TURN fallback will be added separately.
-
 const rtcConfig = {
   iceServers: [
     {
       urls: "stun:stun.l.google.com:19302"
+    },
+    {
+      urls: "stun:stun1.l.google.com:19302"
     }
   ],
-  bundlePolicy: "max-bundle"
+
+  bundlePolicy: "max-bundle",
+  rtcpMuxPolicy: "require",
+  iceCandidatePoolSize: 10
 };
 
 // ========================================
@@ -59,11 +64,13 @@ function updateStatus(message) {
 }
 
 function removeWaitingMessage() {
-  document.getElementById("waitingMessage")?.remove();
+  $("waitingMessage")?.remove();
 }
 
 function sendSignal(target, data) {
-  if (!channel) return Promise.resolve();
+  if (!channel || !currentUser) {
+    return Promise.resolve();
+  }
 
   return channel.send({
     type: "broadcast",
@@ -76,12 +83,21 @@ function sendSignal(target, data) {
   });
 }
 
+function isValidRemoteUser(userId) {
+  return (
+    typeof userId === "string" &&
+    userId.length > 0 &&
+    userId !== currentUser?.id
+  );
+}
+
 // ========================================
-// 5. CREATE PARTICIPANT VIDEO TILE
+// 5. VIDEO TILE
 // ========================================
 
 function createVideoCard(userId, label) {
   const card = document.createElement("div");
+
   card.className = "participant-tile";
   card.dataset.userId = userId;
 
@@ -89,7 +105,7 @@ function createVideoCard(userId, label) {
     position:relative;
     min-width:0;
     min-height:0;
-    background:#292d32;
+    background:#202328;
     border:1px solid #363a40;
     border-radius:12px;
     overflow:hidden;
@@ -106,7 +122,7 @@ function createVideoCard(userId, label) {
     height:100%;
     min-height:0;
     object-fit:contain;
-    background:#292d32;
+    background:#202328;
   `;
 
   const name = document.createElement("div");
@@ -117,7 +133,7 @@ function createVideoCard(userId, label) {
     position:absolute;
     bottom:12px;
     left:12px;
-    background:rgba(0,0,0,.65);
+    background:rgba(0,0,0,.7);
     color:white;
     padding:7px 12px;
     border-radius:8px;
@@ -126,6 +142,7 @@ function createVideoCard(userId, label) {
   `;
 
   card.append(video, name);
+
   videoGrid.appendChild(card);
 
   return {
@@ -147,7 +164,7 @@ async function startCamera() {
       video: {
         width: { ideal: 3840 },
         height: { ideal: 2160 },
-        frameRate: { ideal: 60, max: 60 }
+        frameRate: { ideal: 30, max: 30 }
       },
       audio: {
         echoCancellation: true,
@@ -155,6 +172,7 @@ async function startCamera() {
         autoGainControl: true
       }
     },
+
     {
       video: {
         width: { ideal: 1920 },
@@ -163,6 +181,7 @@ async function startCamera() {
       },
       audio: true
     },
+
     {
       video: true,
       audio: true
@@ -171,13 +190,16 @@ async function startCamera() {
 
   for (const constraints of qualityOptions) {
     try {
-      localStream = await navigator.mediaDevices.getUserMedia(
-        constraints
-      );
+      localStream =
+        await navigator.mediaDevices.getUserMedia(constraints);
 
       break;
+
     } catch (error) {
-      console.warn("Camera quality attempt failed:", error);
+      console.warn(
+        "Camera quality attempt failed:",
+        error
+      );
     }
   }
 
@@ -187,10 +209,15 @@ async function startCamera() {
     );
   }
 
-  const local = createVideoCard(currentUser.id, "You");
+  const local = createVideoCard(
+    currentUser.id,
+    "You"
+  );
 
   local.video.muted = true;
   local.video.srcObject = localStream;
+
+  local.video.play().catch(console.warn);
 
   removeWaitingMessage();
 
@@ -199,8 +226,22 @@ async function startCamera() {
   if (videoTrack) {
     const settings = videoTrack.getSettings();
 
-    console.log("Camera resolution:", settings.width, "x", settings.height);
-    console.log("Camera FPS:", settings.frameRate);
+    console.log(
+      "Camera resolution:",
+      settings.width,
+      "x",
+      settings.height
+    );
+
+    console.log(
+      "Camera FPS:",
+      settings.frameRate
+    );
+
+    console.log(
+      "Camera device:",
+      settings.deviceId
+    );
   }
 
   console.log(
@@ -212,29 +253,117 @@ async function startCamera() {
 }
 
 // ========================================
-// 7. REMOTE VIDEO
+// 7. VIDEO BITRATE CONFIGURATION
+// ========================================
+
+async function configureSender(sender) {
+  if (!sender.track) return;
+
+  try {
+    const parameters = sender.getParameters();
+
+    if (!parameters.encodings || !parameters.encodings.length) {
+      parameters.encodings = [{}];
+    }
+
+    if (sender.track.kind === "video") {
+      const settings = sender.track.getSettings();
+
+      const width = settings.width || 1920;
+
+      let maxBitrate = 5500000;
+
+      if (width >= 3840) {
+        maxBitrate = 12000000;
+      } else if (width >= 1920) {
+        maxBitrate = 5500000;
+      } else {
+        maxBitrate = 2500000;
+      }
+
+      parameters.encodings[0].maxBitrate = maxBitrate;
+
+      parameters.degradationPreference = "balanced";
+
+      sender.track.contentHint = "motion";
+
+      console.log(
+        "Video bitrate limit:",
+        Math.round(maxBitrate / 1000000),
+        "Mbps"
+      );
+
+    } else if (sender.track.kind === "audio") {
+      parameters.encodings[0].maxBitrate = 128000;
+    }
+
+    await sender.setParameters(parameters);
+
+  } catch (error) {
+    console.warn(
+      "Could not configure sender:",
+      error
+    );
+  }
+}
+
+// ========================================
+// 8. REMOTE VIDEO
 // ========================================
 
 function showRemoteVideo(userId, stream) {
   let entry = remoteCards.get(userId);
 
   if (!entry) {
-    entry = createVideoCard(userId, "Participant");
+    entry = createVideoCard(
+      userId,
+      "Participant"
+    );
 
     remoteCards.set(userId, entry);
   }
 
-  entry.video.srcObject = stream;
+  if (entry.video.srcObject !== stream) {
+    entry.video.srcObject = stream;
+  }
 
   removeWaitingMessage();
 
   entry.video.play().catch(error => {
-    console.warn("Remote video playback:", error);
+    console.warn(
+      "Remote video playback:",
+      error
+    );
   });
 }
 
 // ========================================
-// 8. CREATE PEER CONNECTION
+// 9. PROCESS PENDING ICE CANDIDATES
+// ========================================
+
+async function processPendingCandidates(userId, pc) {
+  const candidates =
+    pendingCandidates.get(userId) || [];
+
+  pendingCandidates.set(userId, []);
+
+  for (const candidate of candidates) {
+    try {
+      await pc.addIceCandidate(candidate);
+
+    } catch (error) {
+      if (!pc.ignoreOffer) {
+        console.error(
+          "ICE candidate error:",
+          error
+        );
+      }
+    }
+  }
+}
+
+// ========================================
+// 10. CREATE PEER CONNECTION
 // ========================================
 
 function createPeer(remoteUserId) {
@@ -246,38 +375,73 @@ function createPeer(remoteUserId) {
 
   const remoteStream = new MediaStream();
 
-  // Add local camera and microphone tracks.
+  // Perfect negotiation state.
+
+  pc.makingOffer = false;
+
+  pc.ignoreOffer = false;
+
+  pc.isSettingRemoteAnswerPending = false;
+
+  // The participant with the larger ID is polite.
+  // This helps resolve simultaneous offers.
+
+  pc.polite =
+    currentUser.id.localeCompare(remoteUserId) > 0;
+
+  pc.recoveryTimer = null;
+
+  // Add local tracks.
 
   localStream.getTracks().forEach(track => {
-    pc.addTrack(track, localStream);
+    const sender = pc.addTrack(
+      track,
+      localStream
+    );
+
+    configureSender(sender);
   });
 
-  // Receive remote audio and video.
+  // Receive remote tracks.
 
   pc.ontrack = event => {
     if (event.streams && event.streams[0]) {
-      showRemoteVideo(remoteUserId, event.streams[0]);
-    } else {
-      remoteStream.addTrack(event.track);
+      showRemoteVideo(
+        remoteUserId,
+        event.streams[0]
+      );
 
-      showRemoteVideo(remoteUserId, remoteStream);
+    } else {
+      if (!remoteStream.getTracks().some(
+        track => track.id === event.track.id
+      )) {
+        remoteStream.addTrack(event.track);
+      }
+
+      showRemoteVideo(
+        remoteUserId,
+        remoteStream
+      );
     }
   };
 
-  // Send ICE candidates through Supabase.
+  // Send ICE candidates.
 
   pc.onicecandidate = event => {
-    if (event.candidate) {
-      sendSignal(remoteUserId, {
-        type: "candidate",
-        candidate: event.candidate.toJSON()
-      }).catch(error => {
-        console.error("ICE signaling error:", error);
-      });
-    }
+    if (!event.candidate) return;
+
+    sendSignal(remoteUserId, {
+      type: "candidate",
+      candidate: event.candidate.toJSON()
+    }).catch(error => {
+      console.error(
+        "ICE signaling error:",
+        error
+      );
+    });
   };
 
-  // Monitor connection.
+  // Monitor peer connection.
 
   pc.onconnectionstatechange = () => {
     console.log(
@@ -288,15 +452,25 @@ function createPeer(remoteUserId) {
     );
 
     if (pc.connectionState === "connected") {
+      clearTimeout(pc.recoveryTimer);
+
       updateStatus("Meeting connected");
     }
 
-    if (pc.connectionState === "failed") {
-      updateStatus("A participant connection failed");
+    if (pc.connectionState === "disconnected") {
+      updateStatus("Reconnecting participant...");
+
+      clearTimeout(pc.recoveryTimer);
+
+      pc.recoveryTimer = setTimeout(() => {
+        if (pc.connectionState === "disconnected") {
+          restartPeerConnection(remoteUserId);
+        }
+      }, 5000);
     }
 
-    if (pc.connectionState === "disconnected") {
-      console.warn("Participant temporarily disconnected");
+    if (pc.connectionState === "failed") {
+      restartPeerConnection(remoteUserId);
     }
 
     if (pc.connectionState === "closed") {
@@ -320,7 +494,7 @@ function createPeer(remoteUserId) {
 }
 
 // ========================================
-// 9. REMOVE REMOTE PARTICIPANT
+// 11. REMOVE REMOTE PARTICIPANT
 // ========================================
 
 function removeRemoteParticipant(userId) {
@@ -328,14 +502,21 @@ function removeRemoteParticipant(userId) {
 
   if (card) {
     card.video.srcObject = null;
+
     card.card.remove();
+
     remoteCards.delete(userId);
   }
 
   const pc = peers.get(userId);
 
   if (pc) {
-    pc.close();
+    clearTimeout(pc.recoveryTimer);
+
+    if (pc.connectionState !== "closed") {
+      pc.close();
+    }
+
     peers.delete(userId);
   }
 
@@ -343,55 +524,104 @@ function removeRemoteParticipant(userId) {
 }
 
 // ========================================
-// 10. CREATE AND SEND OFFER
+// 12. CREATE AND SEND OFFER
 // ========================================
 
-async function startOffer(remoteUserId) {
+async function startOffer(remoteUserId, iceRestart = false) {
   const pc = createPeer(remoteUserId);
 
-  if (pc.signalingState !== "stable") {
+  if (
+    pc.signalingState !== "stable" ||
+    pc.makingOffer
+  ) {
     return;
   }
 
-  const offer = await pc.createOffer();
+  try {
+    pc.makingOffer = true;
 
-  await pc.setLocalDescription(offer);
+    const offer = await pc.createOffer({
+      iceRestart
+    });
 
-  await sendSignal(remoteUserId, {
-    type: "offer",
-    description: pc.localDescription.toJSON()
-  });
+    await pc.setLocalDescription(offer);
 
-  console.log("Offer sent to:", remoteUserId);
-}
+    await sendSignal(remoteUserId, {
+      type: "offer",
+      description: pc.localDescription.toJSON()
+    });
 
-// ========================================
-// 11. PROCESS PENDING ICE CANDIDATES
-// ========================================
+    console.log(
+      iceRestart ? "ICE restart offer sent:" : "Offer sent:",
+      remoteUserId
+    );
 
-async function processPendingCandidates(remoteUserId, pc) {
-  const candidates =
-    pendingCandidates.get(remoteUserId) || [];
+  } catch (error) {
+    console.error(
+      "Offer creation error:",
+      error
+    );
 
-  pendingCandidates.set(remoteUserId, []);
-
-  for (const candidate of candidates) {
-    try {
-      await pc.addIceCandidate(candidate);
-    } catch (error) {
-      console.error("ICE candidate error:", error);
-    }
+  } finally {
+    pc.makingOffer = false;
   }
 }
 
 // ========================================
-// 12. RECEIVE WEBRTC SIGNALS
+// 13. CONNECTION RECOVERY
+// ========================================
+
+async function restartPeerConnection(remoteUserId) {
+  const pc = peers.get(remoteUserId);
+
+  if (!pc || pc.connectionState === "closed") {
+    return;
+  }
+
+  // Only the designated offerer restarts ICE.
+
+  if (currentUser.id.localeCompare(remoteUserId) >= 0) {
+    console.log(
+      "Waiting for the other participant to recover ICE."
+    );
+
+    return;
+  }
+
+  if (pc.restartingIce) return;
+
+  pc.restartingIce = true;
+
+  try {
+    console.log(
+      "Attempting ICE restart with:",
+      remoteUserId
+    );
+
+    await startOffer(
+      remoteUserId,
+      true
+    );
+
+  } catch (error) {
+    console.error(
+      "ICE restart error:",
+      error
+    );
+
+  } finally {
+    pc.restartingIce = false;
+  }
+}
+
+// ========================================
+// 14. RECEIVE WEBRTC SIGNALS
 // ========================================
 
 async function handleSignal(payload) {
   if (
     !payload ||
-    payload.from === currentUser.id ||
+    !isValidRemoteUser(payload.from) ||
     payload.to !== currentUser.id
   ) {
     return;
@@ -399,12 +629,44 @@ async function handleSignal(payload) {
 
   const remoteUserId = payload.from;
 
-  // RECEIVED OFFER
+  // OFFER
 
   if (payload.type === "offer") {
     const pc = createPeer(remoteUserId);
 
-    await pc.setRemoteDescription(payload.description);
+    const offerCollision =
+      pc.makingOffer ||
+      (
+        pc.signalingState !== "stable" &&
+        !pc.isSettingRemoteAnswerPending
+      );
+
+    pc.ignoreOffer =
+      !pc.polite && offerCollision;
+
+    if (pc.ignoreOffer) {
+      console.log(
+        "Ignoring conflicting offer from:",
+        remoteUserId
+      );
+
+      return;
+    }
+
+    if (offerCollision) {
+      await pc.setLocalDescription({
+        type: "rollback"
+      });
+    }
+
+    await pc.setRemoteDescription(
+      payload.description
+    );
+
+    await processPendingCandidates(
+      remoteUserId,
+      pc
+    );
 
     const answer = await pc.createAnswer();
 
@@ -415,12 +677,13 @@ async function handleSignal(payload) {
       description: pc.localDescription.toJSON()
     });
 
-    await processPendingCandidates(remoteUserId, pc);
-
-    console.log("Answer sent to:", remoteUserId);
+    console.log(
+      "Answer sent to:",
+      remoteUserId
+    );
   }
 
-  // RECEIVED ANSWER
+  // ANSWER
 
   else if (payload.type === "answer") {
     const pc = peers.get(remoteUserId);
@@ -431,36 +694,65 @@ async function handleSignal(payload) {
       return;
     }
 
-    await pc.setRemoteDescription(payload.description);
+    pc.isSettingRemoteAnswerPending = true;
 
-    await processPendingCandidates(remoteUserId, pc);
+    try {
+      await pc.setRemoteDescription(
+        payload.description
+      );
 
-    console.log("Answer received from:", remoteUserId);
+      await processPendingCandidates(
+        remoteUserId,
+        pc
+      );
+
+    } finally {
+      pc.isSettingRemoteAnswerPending = false;
+    }
+
+    console.log(
+      "Answer received from:",
+      remoteUserId
+    );
   }
 
-  // RECEIVED ICE CANDIDATE
+  // ICE CANDIDATE
 
   else if (payload.type === "candidate") {
-    const pc = peers.get(remoteUserId);
+    // Create peer if candidate arrives before offer.
+    const pc = createPeer(remoteUserId);
 
-    if (!pc) return;
-
-    const candidate = new RTCIceCandidate(payload.candidate);
+    const candidate = new RTCIceCandidate(
+      payload.candidate
+    );
 
     if (!pc.remoteDescription) {
       if (!pendingCandidates.has(remoteUserId)) {
-        pendingCandidates.set(remoteUserId, []);
+        pendingCandidates.set(
+          remoteUserId,
+          []
+        );
       }
 
-      pendingCandidates.get(remoteUserId).push(candidate);
+      pendingCandidates.get(remoteUserId).push(
+        candidate
+      );
+
     } else {
-      await pc.addIceCandidate(candidate);
+      try {
+        await pc.addIceCandidate(candidate);
+
+      } catch (error) {
+        if (!pc.ignoreOffer) {
+          throw error;
+        }
+      }
     }
   }
 }
 
 // ========================================
-// 13. SUPABASE REALTIME CONNECTION
+// 15. SUPABASE REALTIME CONNECTION
 // ========================================
 
 async function connectRealtime() {
@@ -478,7 +770,7 @@ async function connectRealtime() {
     }
   );
 
-  // Listen for WebRTC signaling.
+  // Listen for WebRTC signals.
 
   channel.on(
     "broadcast",
@@ -486,8 +778,12 @@ async function connectRealtime() {
     async ({ payload }) => {
       try {
         await handleSignal(payload);
+
       } catch (error) {
-        console.error("Signaling error:", error);
+        console.error(
+          "Signaling error:",
+          error
+        );
       }
     }
   );
@@ -500,7 +796,10 @@ async function connectRealtime() {
     async () => {
       const members = channel.presenceState();
 
-      console.log("Meeting participants:", members);
+      console.log(
+        "Meeting participants:",
+        members
+      );
 
       for (const userId of Object.keys(members)) {
         if (
@@ -510,28 +809,48 @@ async function connectRealtime() {
           continue;
         }
 
-        // The lexicographically smaller user ID
-        // is responsible for creating the offer.
+        // One participant creates the offer.
 
         if (currentUser.id.localeCompare(userId) < 0) {
-          try {
-            await startOffer(userId);
-          } catch (error) {
-            console.error("Offer creation error:", error);
-          }
+          await startOffer(userId);
         }
       }
     }
   );
 
-  // Wait for private channel subscription.
+  // Wait for successful private subscription.
+  // Temporary errors do not immediately end initialization.
 
-  const result = await new Promise(resolve => {
+  await new Promise((resolve, reject) => {
+    let finished = false;
+
+    const timeout = setTimeout(() => {
+      if (finished) return;
+
+      finished = true;
+
+      reject(
+        new Error(
+          "Realtime connection timed out. Check your Supabase private-channel authorization."
+        )
+      );
+    }, 30000);
+
     channel.subscribe(status => {
-      console.log("Realtime status:", status);
+      console.log(
+        "Realtime status:",
+        status
+      );
 
-      if (status === "SUBSCRIBED") {
-        resolve("SUBSCRIBED");
+      if (
+        status === "SUBSCRIBED" &&
+        !finished
+      ) {
+        finished = true;
+
+        clearTimeout(timeout);
+
+        resolve();
       }
 
       if (
@@ -539,32 +858,41 @@ async function connectRealtime() {
         status === "TIMED_OUT" ||
         status === "CLOSED"
       ) {
-        resolve(status);
+        console.warn(
+          "Realtime connection issue. Waiting for subscription recovery:",
+          status
+        );
       }
     });
   });
 
-  if (result !== "SUBSCRIBED") {
-    throw new Error(
-      "Could not connect to the private meeting channel: " + result
-    );
-  }
+  // Announce presence after subscription.
 
-  await channel.track({
+  const presenceResult = await channel.track({
     user_id: currentUser.id,
     joined_at: new Date().toISOString()
   });
 
+  if (presenceResult !== "ok") {
+    throw new Error(
+      "Could not announce meeting presence: " +
+      presenceResult
+    );
+  }
+
   updateStatus("Connected to meeting");
 
-  console.log("Joined Realtime channel:", meetingId);
+  console.log(
+    "Successfully joined private meeting channel:",
+    meetingId
+  );
 }
 
 // ========================================
-// 14. MICROPHONE CONTROL
+// 16. MICROPHONE CONTROL
 // ========================================
 
-micButton.addEventListener("click", () => {
+micButton?.addEventListener("click", () => {
   if (!localStream) return;
 
   microphoneEnabled = !microphoneEnabled;
@@ -573,18 +901,23 @@ micButton.addEventListener("click", () => {
     track.enabled = microphoneEnabled;
   });
 
-  micButton.querySelector(".control-label").textContent =
-    microphoneEnabled ? "Microphone" : "Mic Off";
+  const label = micButton.querySelector(".control-label");
+
+  if (label) {
+    label.textContent = microphoneEnabled
+      ? "Microphone"
+      : "Mic Off";
+  }
 
   micButton.style.background =
     microphoneEnabled ? "#30343a" : "#b3261e";
 });
 
 // ========================================
-// 15. CAMERA CONTROL
+// 17. CAMERA CONTROL
 // ========================================
 
-cameraButton.addEventListener("click", () => {
+cameraButton?.addEventListener("click", () => {
   if (!localStream) return;
 
   cameraEnabled = !cameraEnabled;
@@ -593,33 +926,42 @@ cameraButton.addEventListener("click", () => {
     track.enabled = cameraEnabled;
   });
 
-  cameraButton.querySelector(".control-label").textContent =
-    cameraEnabled ? "Camera" : "Camera Off";
+  const label = cameraButton.querySelector(".control-label");
+
+  if (label) {
+    label.textContent = cameraEnabled
+      ? "Camera"
+      : "Camera Off";
+  }
 
   cameraButton.style.background =
     cameraEnabled ? "#30343a" : "#b3261e";
 });
 
 // ========================================
-// 16. SCREEN SHARING
+// 18. SCREEN SHARING
 // ========================================
 
 async function stopScreenSharing() {
   if (!screenStream) return;
 
-  screenStream.getTracks().forEach(track => track.stop());
+  screenStream.getTracks().forEach(track => {
+    track.stop();
+  });
 
   screenStream = null;
 
-  const cameraTrack = localStream.getVideoTracks()[0];
+  const cameraTrack = localStream?.getVideoTracks()[0];
 
   for (const pc of peers.values()) {
     const sender = pc.getSenders().find(
       item => item.track?.kind === "video"
     );
 
-    if (sender) {
+    if (sender && cameraTrack) {
       await sender.replaceTrack(cameraTrack);
+
+      await configureSender(sender);
     }
   }
 
@@ -631,27 +973,37 @@ async function stopScreenSharing() {
     localCard.querySelector("video").srcObject = localStream;
   }
 
-  screenButton.querySelector(".control-label").textContent =
-    "Present";
+  const label = screenButton.querySelector(".control-label");
+
+  if (label) {
+    label.textContent = "Present";
+  }
 
   screenButton.style.background = "#30343a";
 }
 
-screenButton.addEventListener("click", async () => {
+screenButton?.addEventListener("click", async () => {
   try {
     if (screenStream) {
       await stopScreenSharing();
+
       return;
     }
 
-    screenStream = await navigator.mediaDevices.getDisplayMedia({
-      video: {
-        frameRate: { ideal: 30 }
-      },
-      audio: false
-    });
+    screenStream =
+      await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          frameRate: {
+            ideal: 30,
+            max: 30
+          }
+        },
+        audio: false
+      });
 
     const screenTrack = screenStream.getVideoTracks()[0];
+
+    screenTrack.contentHint = "detail";
 
     for (const pc of peers.values()) {
       const sender = pc.getSenders().find(
@@ -660,6 +1012,8 @@ screenButton.addEventListener("click", async () => {
 
       if (sender) {
         await sender.replaceTrack(screenTrack);
+
+        await configureSender(sender);
       }
     }
 
@@ -671,8 +1025,11 @@ screenButton.addEventListener("click", async () => {
       localCard.querySelector("video").srcObject = screenStream;
     }
 
-    screenButton.querySelector(".control-label").textContent =
-      "Stop Sharing";
+    const label = screenButton.querySelector(".control-label");
+
+    if (label) {
+      label.textContent = "Stop Sharing";
+    }
 
     screenButton.style.background = "#b3261e";
 
@@ -681,12 +1038,19 @@ screenButton.addEventListener("click", async () => {
     });
 
   } catch (error) {
-    console.error("Screen sharing error:", error);
+    console.error(
+      "Screen sharing error:",
+      error
+    );
+
+    if (screenStream) {
+      await stopScreenSharing();
+    }
   }
 });
 
 // ========================================
-// 17. LEAVE MEETING
+// 19. LEAVE MEETING
 // ========================================
 
 async function leaveMeeting() {
@@ -697,49 +1061,74 @@ async function leaveMeeting() {
   updateStatus("Leaving meeting...");
 
   if (screenStream) {
-    screenStream.getTracks().forEach(track => track.stop());
+    screenStream.getTracks().forEach(track => {
+      track.stop();
+    });
+
     screenStream = null;
   }
 
   for (const pc of peers.values()) {
+    clearTimeout(pc.recoveryTimer);
+
     pc.close();
   }
 
   peers.clear();
+
+  remoteCards.clear();
+
   pendingCandidates.clear();
 
   if (localStream) {
-    localStream.getTracks().forEach(track => track.stop());
+    localStream.getTracks().forEach(track => {
+      track.stop();
+    });
+
     localStream = null;
   }
 
   if (channel) {
     await supabase.removeChannel(channel);
+
     channel = null;
   }
 
-  videoGrid.innerHTML = "";
+  if (videoGrid) {
+    videoGrid.innerHTML = "";
+  }
 
-  micButton.disabled = true;
-  cameraButton.disabled = true;
-  screenButton.disabled = true;
-  leaveButton.disabled = true;
+  if (micButton) micButton.disabled = true;
+  if (cameraButton) cameraButton.disabled = true;
+  if (screenButton) screenButton.disabled = true;
+  if (leaveButton) leaveButton.disabled = true;
 
   updateStatus("You left the meeting");
 
   location.href = "dashboard.html";
 }
 
-leaveButton.addEventListener("click", leaveMeeting);
+leaveButton?.addEventListener(
+  "click",
+  leaveMeeting
+);
 
 // ========================================
-// 18. INITIALIZE MEETING
+// 20. INITIALIZE MEETING
 // ========================================
 
 async function initializeMeeting() {
   try {
     if (!meetingId) {
-      throw new Error("Meeting ID is missing from the URL.");
+      throw new Error(
+        "Meeting ID is missing from the URL."
+      );
+    }
+
+    if (!videoGrid) {
+      throw new Error(
+        "Meeting video grid was not found in meeting.html."
+      );
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -748,7 +1137,7 @@ async function initializeMeeting() {
       );
     }
 
-    // Verify logged-in user.
+    // Verify authentication.
 
     const {
       data: authData,
@@ -757,6 +1146,7 @@ async function initializeMeeting() {
 
     if (authError || !authData.user) {
       location.href = "index.html";
+
       return;
     }
 
@@ -778,32 +1168,45 @@ async function initializeMeeting() {
       throw membershipError;
     }
 
-    if (!membership || membership.status !== "approved") {
+    if (
+      !membership ||
+      membership.status !== "approved"
+    ) {
       throw new Error(
         "You have not been admitted to this meeting."
       );
     }
 
-    // Start local devices first.
+    // Start camera and microphone.
 
     await startCamera();
 
-    // Connect to Supabase signaling.
+    // Connect private Supabase signaling.
 
     await connectRealtime();
 
+    console.log(
+      "PingMeet meeting initialized successfully."
+    );
+
   } catch (error) {
-    console.error("Meeting initialization error:", error);
+    console.error(
+      "Meeting initialization error:",
+      error
+    );
 
-    updateStatus(error.message || "Could not join meeting");
+    updateStatus(
+      error.message || "Could not join meeting"
+    );
 
-    alert(error.message || "Could not join meeting");
+    alert(
+      error.message || "Could not join meeting"
+    );
   }
 }
 
 // ========================================
-// 19. START
+// 21. START
 // ========================================
 
 initializeMeeting();
-
