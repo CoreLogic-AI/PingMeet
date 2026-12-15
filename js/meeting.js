@@ -7,157 +7,282 @@ import { supabase } from "./supabase.js";
 
 const $ = (id) => document.getElementById(id);
 
-const videoGrid = $("videoGrid");
-const statusText = $("connectionStatus");
+const video = $("localVideo");
+const cameraPlaceholder = $("cameraPlaceholder");
 
 const micButton = $("micButton");
 const cameraButton = $("cameraButton");
-const screenButton = $("screenButton");
-const leaveButton = $("leaveButton");
 
-const meetingId = new URLSearchParams(location.search).get("id");
+const askToJoinButton = $("askToJoinButton");
+const cancelJoinButton = $("cancelJoinButton");
+
+const meetingTitle = $("meetingTitle");
+const meetingCode = $("meetingCode");
+
+const profileName = $("profileName");
+const profileEmail = $("profileEmail");
+const profileAvatar = $("profileAvatar");
+const userAvatar = $("userAvatar");
+
+const micStatus = $("micStatus");
+const cameraStatus = $("cameraStatus");
+
+const deviceStatus = $("deviceStatus");
+const videoQuality = $("videoQuality");
+const joinNotice = $("joinNotice");
+
+const microphoneSelect = $("microphoneSelect");
+const speakerSelect = $("speakerSelect");
+const cameraSelect = $("cameraSelect");
 
 // ========================================
-// 2. WEBRTC CONFIGURATION
+// 2. URL AND VARIABLES
 // ========================================
 
-const rtcConfig = {
-  iceServers: [
-    {
-      urls: "stun:stun.l.google.com:19302"
-    },
-    {
-      urls: "stun:stun1.l.google.com:19302"
-    }
-  ],
+const params = new URLSearchParams(location.search);
 
-  bundlePolicy: "max-bundle",
-  rtcpMuxPolicy: "require",
-  iceCandidatePoolSize: 10
-};
+const meetingReference = params.get("id");
+const suppliedCode = params.get("code");
 
-// ========================================
-// 3. VARIABLES
-// ========================================
+let currentUser = null;
+let meeting = null;
 
 let localStream = null;
-let screenStream = null;
-let channel = null;
-let currentUser = null;
 
-let cameraEnabled = true;
 let microphoneEnabled = true;
-let leaving = false;
+let cameraEnabled = true;
 
-const peers = new Map();
-const remoteCards = new Map();
-const pendingCandidates = new Map();
+let isSubmitting = false;
+let isInitializing = false;
 
 // ========================================
-// 4. GENERAL FUNCTIONS
+// 3. HELPERS
 // ========================================
 
-function updateStatus(message) {
-  if (statusText) {
-    statusText.textContent = message;
+function setNotice(message, isError = false) {
+  if (!joinNotice) return;
+
+  joinNotice.textContent = message;
+  joinNotice.style.color = isError ? "#f87171" : "";
+}
+
+function setDeviceMessage(message, isError = false) {
+  if (!deviceStatus) return;
+
+  deviceStatus.innerHTML = "";
+
+  const dot = document.createElement("span");
+  dot.className = "status-dot";
+
+  if (isError) {
+    dot.style.background = "#ef4444";
   }
+
+  const text = document.createElement("span");
+  text.textContent = message;
+
+  deviceStatus.append(dot, text);
 }
 
-function removeWaitingMessage() {
-  $("waitingMessage")?.remove();
+function getInitial(name) {
+  return (name || "P").trim().charAt(0).toUpperCase();
 }
 
-function sendSignal(target, data) {
-  if (!channel || !currentUser) {
-    return Promise.resolve();
-  }
-
-  return channel.send({
-    type: "broadcast",
-    event: "signal",
-    payload: {
-      from: currentUser.id,
-      to: target,
-      ...data
-    }
-  });
-}
-
-function isValidRemoteUser(userId) {
+function getDisplayName(user) {
   return (
-    typeof userId === "string" &&
-    userId.length > 0 &&
-    userId !== currentUser?.id
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    user.email?.split("@")[0] ||
+    "PingMeet User"
   );
 }
 
+function showError(error) {
+  console.error(error);
+
+  setNotice(
+    error?.message || "Something went wrong. Please try again.",
+    true
+  );
+}
+
+function stopLocalMedia() {
+  if (!localStream) return;
+
+  localStream.getTracks().forEach(track => track.stop());
+
+  localStream = null;
+
+  if (video) {
+    video.srcObject = null;
+  }
+}
+
+function updatePreview() {
+  if (!video || !cameraPlaceholder) return;
+
+  const videoTrack = localStream?.getVideoTracks()[0];
+
+  const shouldShowVideo =
+    videoTrack &&
+    videoTrack.readyState === "live" &&
+    videoTrack.enabled;
+
+  video.style.display = shouldShowVideo ? "block" : "none";
+
+  cameraPlaceholder.style.display =
+    shouldShowVideo ? "none" : "flex";
+
+  if (cameraButton) {
+    cameraButton.classList.toggle("active", cameraEnabled);
+
+    cameraButton.classList.toggle(
+      "disabled-control",
+      !cameraEnabled
+    );
+
+    cameraButton.setAttribute(
+      "aria-pressed",
+      String(cameraEnabled)
+    );
+
+    cameraButton.title = cameraEnabled
+      ? "Turn camera off"
+      : "Turn camera on";
+  }
+
+  if (micButton) {
+    micButton.classList.toggle("active", microphoneEnabled);
+
+    micButton.classList.toggle(
+      "disabled-control",
+      !microphoneEnabled
+    );
+
+    micButton.setAttribute(
+      "aria-pressed",
+      String(microphoneEnabled)
+    );
+
+    micButton.title = microphoneEnabled
+      ? "Turn microphone off"
+      : "Turn microphone on";
+  }
+
+  if (micStatus) {
+    micStatus.textContent = microphoneEnabled ? "On" : "Off";
+    micStatus.style.color = microphoneEnabled ? "#22c55e" : "#ef4444";
+  }
+
+  if (cameraStatus) {
+    cameraStatus.textContent = cameraEnabled ? "On" : "Off";
+    cameraStatus.style.color = cameraEnabled ? "#22c55e" : "#ef4444";
+  }
+}
+
 // ========================================
-// 5. VIDEO TILE
+// 4. LOAD AUTHENTICATED USER
 // ========================================
 
-function createVideoCard(userId, label) {
-  const card = document.createElement("div");
+async function loadUser() {
+  const {
+    data,
+    error
+  } = await supabase.auth.getUser();
 
-  card.className = "participant-tile";
-  card.dataset.userId = userId;
+  if (error || !data.user) {
+    location.href = "index.html";
+    return false;
+  }
 
-  card.style.cssText = `
-    position:relative;
-    min-width:0;
-    min-height:0;
-    background:#202328;
-    border:1px solid #363a40;
-    border-radius:12px;
-    overflow:hidden;
-  `;
+  currentUser = data.user;
 
-  const video = document.createElement("video");
+  const name = getDisplayName(currentUser);
+  const initial = getInitial(name);
 
-  video.autoplay = true;
-  video.playsInline = true;
+  if (profileName) {
+    profileName.textContent = name;
+  }
 
-  video.style.cssText = `
-    display:block;
-    width:100%;
-    height:100%;
-    min-height:0;
-    object-fit:contain;
-    background:#202328;
-  `;
+  if (profileEmail) {
+    profileEmail.textContent = currentUser.email || "";
+  }
 
-  const name = document.createElement("div");
+  if (profileAvatar) {
+    profileAvatar.textContent = initial;
+  }
 
-  name.textContent = label;
+  if (userAvatar) {
+    userAvatar.textContent = initial;
+  }
 
-  name.style.cssText = `
-    position:absolute;
-    bottom:12px;
-    left:12px;
-    background:rgba(0,0,0,.7);
-    color:white;
-    padding:7px 12px;
-    border-radius:8px;
-    font-size:12px;
-    z-index:2;
-  `;
+  return true;
+}
 
-  card.append(video, name);
+// ========================================
+// 5. LOAD MEETING INFORMATION
+// ========================================
 
-  videoGrid.appendChild(card);
+async function loadMeetingInformation() {
+  if (!meetingReference && !suppliedCode) {
+    throw new Error("Meeting ID is missing from the URL.");
+  }
 
-  return {
-    card,
-    video,
-    name
-  };
+  let query = supabase
+    .from("meetings")
+    .select("id, title, meeting_code, host_id, status");
+
+  if (/^\d{5}$/.test(meetingReference || "")) {
+    query = query.eq("meeting_code", meetingReference);
+  } else if (meetingReference) {
+    query = query.eq("id", meetingReference);
+  } else {
+    query = query.eq("meeting_code", suppliedCode);
+  }
+
+  const {
+    data,
+    error
+  } = await query.maybeSingle();
+
+  if (error) {
+    throw new Error(
+      "Could not load meeting information: " + error.message
+    );
+  }
+
+  if (!data) {
+    throw new Error(
+      "Meeting not found. Please check the meeting link or ID."
+    );
+  }
+
+  meeting = data;
+
+  if (meetingTitle) {
+    meetingTitle.textContent = meeting.title || "Video meeting";
+  }
+
+  if (meetingCode) {
+    meetingCode.textContent =
+      "Meeting ID: " + (meeting.meeting_code || "Unavailable");
+  }
+
+  return meeting;
 }
 
 // ========================================
 // 6. CAMERA AND MICROPHONE
 // ========================================
 
-async function startCamera() {
-  updateStatus("Starting camera and microphone...");
+async function startCameraAndMicrophone() {
+  setDeviceMessage("Requesting camera and microphone...");
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error(
+      "Camera access requires HTTPS. Open PingMeet using GitHub Pages."
+    );
+  }
 
   const qualityOptions = [
     {
@@ -172,7 +297,6 @@ async function startCamera() {
         autoGainControl: true
       }
     },
-
     {
       video: {
         width: { ideal: 1920 },
@@ -181,12 +305,13 @@ async function startCamera() {
       },
       audio: true
     },
-
     {
       video: true,
       audio: true
     }
   ];
+
+  let lastError = null;
 
   for (const constraints of qualityOptions) {
     try {
@@ -194,702 +319,233 @@ async function startCamera() {
         await navigator.mediaDevices.getUserMedia(constraints);
 
       break;
-
     } catch (error) {
-      console.warn(
-        "Camera quality attempt failed:",
-        error
-      );
+      lastError = error;
+      console.warn("Media request failed:", error);
     }
   }
 
   if (!localStream) {
     throw new Error(
+      lastError?.message ||
       "Could not access your camera or microphone. Check browser permissions."
     );
   }
 
-  const local = createVideoCard(
-    currentUser.id,
-    "You"
-  );
+  if (video) {
+    video.srcObject = localStream;
+    video.muted = true;
 
-  local.video.muted = true;
-  local.video.srcObject = localStream;
-
-  local.video.play().catch(console.warn);
-
-  removeWaitingMessage();
+    await video.play().catch(console.warn);
+  }
 
   const videoTrack = localStream.getVideoTracks()[0];
+  const audioTrack = localStream.getAudioTracks()[0];
+
+  cameraEnabled = Boolean(videoTrack);
+  microphoneEnabled = Boolean(audioTrack);
 
   if (videoTrack) {
     const settings = videoTrack.getSettings();
 
-    console.log(
-      "Camera resolution:",
-      settings.width,
-      "x",
-      settings.height
-    );
+    videoQuality.textContent =
+      settings.width && settings.height
+        ? `${settings.width} × ${settings.height}`
+        : "Camera ready";
 
-    console.log(
-      "Camera FPS:",
-      settings.frameRate
-    );
-
-    console.log(
-      "Camera device:",
-      settings.deviceId
-    );
+    console.log("Camera settings:", settings);
+  } else {
+    videoQuality.textContent = "Camera unavailable";
   }
 
-  console.log(
-    "Microphone tracks:",
-    localStream.getAudioTracks().length
-  );
+  if (!audioTrack) {
+    console.warn("No microphone track was created.");
+  }
 
-  updateStatus("Camera and microphone ready");
+  updatePreview();
+
+  setDeviceMessage("Camera and microphone ready");
+
+  await loadDevices();
 }
 
 // ========================================
-// 7. VIDEO BITRATE CONFIGURATION
+// 7. DEVICE SELECTION
 // ========================================
 
-async function configureSender(sender) {
-  if (!sender.track) return;
+async function loadDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) {
+    return;
+  }
 
   try {
-    const parameters = sender.getParameters();
+    const devices =
+      await navigator.mediaDevices.enumerateDevices();
 
-    if (!parameters.encodings || !parameters.encodings.length) {
-      parameters.encodings = [{}];
-    }
+    fillDeviceSelect(
+      microphoneSelect,
+      devices.filter(device => device.kind === "audioinput"),
+      "Default microphone"
+    );
 
-    if (sender.track.kind === "video") {
-      const settings = sender.track.getSettings();
+    fillDeviceSelect(
+      speakerSelect,
+      devices.filter(device => device.kind === "audiooutput"),
+      "Default speaker"
+    );
 
-      const width = settings.width || 1920;
-
-      let maxBitrate = 5500000;
-
-      if (width >= 3840) {
-        maxBitrate = 12000000;
-      } else if (width >= 1920) {
-        maxBitrate = 5500000;
-      } else {
-        maxBitrate = 2500000;
-      }
-
-      parameters.encodings[0].maxBitrate = maxBitrate;
-
-      parameters.degradationPreference = "balanced";
-
-      sender.track.contentHint = "motion";
-
-      console.log(
-        "Video bitrate limit:",
-        Math.round(maxBitrate / 1000000),
-        "Mbps"
-      );
-
-    } else if (sender.track.kind === "audio") {
-      parameters.encodings[0].maxBitrate = 128000;
-    }
-
-    await sender.setParameters(parameters);
+    fillDeviceSelect(
+      cameraSelect,
+      devices.filter(device => device.kind === "videoinput"),
+      "Default camera"
+    );
 
   } catch (error) {
-    console.warn(
-      "Could not configure sender:",
-      error
-    );
+    console.warn("Could not list devices:", error);
   }
 }
 
-// ========================================
-// 8. REMOTE VIDEO
-// ========================================
+function fillDeviceSelect(select, devices, defaultLabel) {
+  if (!select) return;
 
-function showRemoteVideo(userId, stream) {
-  let entry = remoteCards.get(userId);
+  const previousValue = select.value;
 
-  if (!entry) {
-    entry = createVideoCard(
-      userId,
-      "Participant"
-    );
+  select.innerHTML = "";
 
-    remoteCards.set(userId, entry);
-  }
+  const defaultOption = document.createElement("option");
+  defaultOption.value = "";
+  defaultOption.textContent = defaultLabel;
 
-  if (entry.video.srcObject !== stream) {
-    entry.video.srcObject = stream;
-  }
+  select.appendChild(defaultOption);
 
-  removeWaitingMessage();
+  devices.forEach((device, index) => {
+    const option = document.createElement("option");
 
-  entry.video.play().catch(error => {
-    console.warn(
-      "Remote video playback:",
-      error
-    );
-  });
-}
+    option.value = device.deviceId;
+    option.textContent =
+      device.label || `Device ${index + 1}`;
 
-// ========================================
-// 9. PROCESS PENDING ICE CANDIDATES
-// ========================================
-
-async function processPendingCandidates(userId, pc) {
-  const candidates =
-    pendingCandidates.get(userId) || [];
-
-  pendingCandidates.set(userId, []);
-
-  for (const candidate of candidates) {
-    try {
-      await pc.addIceCandidate(candidate);
-
-    } catch (error) {
-      if (!pc.ignoreOffer) {
-        console.error(
-          "ICE candidate error:",
-          error
-        );
-      }
-    }
-  }
-}
-
-// ========================================
-// 10. CREATE PEER CONNECTION
-// ========================================
-
-function createPeer(remoteUserId) {
-  if (peers.has(remoteUserId)) {
-    return peers.get(remoteUserId);
-  }
-
-  const pc = new RTCPeerConnection(rtcConfig);
-
-  const remoteStream = new MediaStream();
-
-  // Perfect negotiation state.
-
-  pc.makingOffer = false;
-
-  pc.ignoreOffer = false;
-
-  pc.isSettingRemoteAnswerPending = false;
-
-  // The participant with the larger ID is polite.
-  // This helps resolve simultaneous offers.
-
-  pc.polite =
-    currentUser.id.localeCompare(remoteUserId) > 0;
-
-  pc.recoveryTimer = null;
-
-  // Add local tracks.
-
-  localStream.getTracks().forEach(track => {
-    const sender = pc.addTrack(
-      track,
-      localStream
-    );
-
-    configureSender(sender);
+    select.appendChild(option);
   });
 
-  // Receive remote tracks.
-
-  pc.ontrack = event => {
-    if (event.streams && event.streams[0]) {
-      showRemoteVideo(
-        remoteUserId,
-        event.streams[0]
-      );
-
-    } else {
-      if (!remoteStream.getTracks().some(
-        track => track.id === event.track.id
-      )) {
-        remoteStream.addTrack(event.track);
-      }
-
-      showRemoteVideo(
-        remoteUserId,
-        remoteStream
-      );
-    }
-  };
-
-  // Send ICE candidates.
-
-  pc.onicecandidate = event => {
-    if (!event.candidate) return;
-
-    sendSignal(remoteUserId, {
-      type: "candidate",
-      candidate: event.candidate.toJSON()
-    }).catch(error => {
-      console.error(
-        "ICE signaling error:",
-        error
-      );
-    });
-  };
-
-  // Monitor peer connection.
-
-  pc.onconnectionstatechange = () => {
-    console.log(
-      "Connection with",
-      remoteUserId,
-      ":",
-      pc.connectionState
-    );
-
-    if (pc.connectionState === "connected") {
-      clearTimeout(pc.recoveryTimer);
-
-      updateStatus("Meeting connected");
-    }
-
-    if (pc.connectionState === "disconnected") {
-      updateStatus("Reconnecting participant...");
-
-      clearTimeout(pc.recoveryTimer);
-
-      pc.recoveryTimer = setTimeout(() => {
-        if (pc.connectionState === "disconnected") {
-          restartPeerConnection(remoteUserId);
-        }
-      }, 5000);
-    }
-
-    if (pc.connectionState === "failed") {
-      restartPeerConnection(remoteUserId);
-    }
-
-    if (pc.connectionState === "closed") {
-      removeRemoteParticipant(remoteUserId);
-    }
-  };
-
-  pc.oniceconnectionstatechange = () => {
-    console.log(
-      "ICE connection:",
-      remoteUserId,
-      pc.iceConnectionState
-    );
-  };
-
-  peers.set(remoteUserId, pc);
-
-  pendingCandidates.set(remoteUserId, []);
-
-  return pc;
+  if (devices.some(device => device.deviceId === previousValue)) {
+    select.value = previousValue;
+  }
 }
 
 // ========================================
-// 11. REMOVE REMOTE PARTICIPANT
+// 8. SWITCH CAMERA
 // ========================================
 
-function removeRemoteParticipant(userId) {
-  const card = remoteCards.get(userId);
-
-  if (card) {
-    card.video.srcObject = null;
-
-    card.card.remove();
-
-    remoteCards.delete(userId);
-  }
-
-  const pc = peers.get(userId);
-
-  if (pc) {
-    clearTimeout(pc.recoveryTimer);
-
-    if (pc.connectionState !== "closed") {
-      pc.close();
-    }
-
-    peers.delete(userId);
-  }
-
-  pendingCandidates.delete(userId);
-}
-
-// ========================================
-// 12. CREATE AND SEND OFFER
-// ========================================
-
-async function startOffer(remoteUserId, iceRestart = false) {
-  const pc = createPeer(remoteUserId);
-
-  if (
-    pc.signalingState !== "stable" ||
-    pc.makingOffer
-  ) {
-    return;
-  }
+async function changeCamera(deviceId) {
+  if (!deviceId || !localStream) return;
 
   try {
-    pc.makingOffer = true;
-
-    const offer = await pc.createOffer({
-      iceRestart
-    });
-
-    await pc.setLocalDescription(offer);
-
-    await sendSignal(remoteUserId, {
-      type: "offer",
-      description: pc.localDescription.toJSON()
-    });
-
-    console.log(
-      iceRestart ? "ICE restart offer sent:" : "Offer sent:",
-      remoteUserId
-    );
-
-  } catch (error) {
-    console.error(
-      "Offer creation error:",
-      error
-    );
-
-  } finally {
-    pc.makingOffer = false;
-  }
-}
-
-// ========================================
-// 13. CONNECTION RECOVERY
-// ========================================
-
-async function restartPeerConnection(remoteUserId) {
-  const pc = peers.get(remoteUserId);
-
-  if (!pc || pc.connectionState === "closed") {
-    return;
-  }
-
-  // Only the designated offerer restarts ICE.
-
-  if (currentUser.id.localeCompare(remoteUserId) >= 0) {
-    console.log(
-      "Waiting for the other participant to recover ICE."
-    );
-
-    return;
-  }
-
-  if (pc.restartingIce) return;
-
-  pc.restartingIce = true;
-
-  try {
-    console.log(
-      "Attempting ICE restart with:",
-      remoteUserId
-    );
-
-    await startOffer(
-      remoteUserId,
-      true
-    );
-
-  } catch (error) {
-    console.error(
-      "ICE restart error:",
-      error
-    );
-
-  } finally {
-    pc.restartingIce = false;
-  }
-}
-
-// ========================================
-// 14. RECEIVE WEBRTC SIGNALS
-// ========================================
-
-async function handleSignal(payload) {
-  if (
-    !payload ||
-    !isValidRemoteUser(payload.from) ||
-    payload.to !== currentUser.id
-  ) {
-    return;
-  }
-
-  const remoteUserId = payload.from;
-
-  // OFFER
-
-  if (payload.type === "offer") {
-    const pc = createPeer(remoteUserId);
-
-    const offerCollision =
-      pc.makingOffer ||
-      (
-        pc.signalingState !== "stable" &&
-        !pc.isSettingRemoteAnswerPending
-      );
-
-    pc.ignoreOffer =
-      !pc.polite && offerCollision;
-
-    if (pc.ignoreOffer) {
-      console.log(
-        "Ignoring conflicting offer from:",
-        remoteUserId
-      );
-
-      return;
-    }
-
-    if (offerCollision) {
-      await pc.setLocalDescription({
-        type: "rollback"
+    const newStream =
+      await navigator.mediaDevices.getUserMedia({
+        video: {
+          deviceId: { exact: deviceId },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        },
+        audio: false
       });
+
+    const newTrack = newStream.getVideoTracks()[0];
+
+    const oldTrack = localStream.getVideoTracks()[0];
+
+    if (oldTrack) {
+      localStream.removeTrack(oldTrack);
+      oldTrack.stop();
     }
 
-    await pc.setRemoteDescription(
-      payload.description
-    );
+    localStream.addTrack(newTrack);
 
-    await processPendingCandidates(
-      remoteUserId,
-      pc
-    );
+    cameraEnabled = true;
 
-    const answer = await pc.createAnswer();
-
-    await pc.setLocalDescription(answer);
-
-    await sendSignal(remoteUserId, {
-      type: "answer",
-      description: pc.localDescription.toJSON()
-    });
-
-    console.log(
-      "Answer sent to:",
-      remoteUserId
-    );
-  }
-
-  // ANSWER
-
-  else if (payload.type === "answer") {
-    const pc = peers.get(remoteUserId);
-
-    if (!pc) return;
-
-    if (pc.signalingState !== "have-local-offer") {
-      return;
+    if (video) {
+      video.srcObject = localStream;
+      await video.play().catch(console.warn);
     }
 
-    pc.isSettingRemoteAnswerPending = true;
+    updatePreview();
 
-    try {
-      await pc.setRemoteDescription(
-        payload.description
-      );
+    const settings = newTrack.getSettings();
 
-      await processPendingCandidates(
-        remoteUserId,
-        pc
-      );
+    videoQuality.textContent =
+      `${settings.width || "?"} × ${settings.height || "?"}`;
 
-    } finally {
-      pc.isSettingRemoteAnswerPending = false;
-    }
-
-    console.log(
-      "Answer received from:",
-      remoteUserId
-    );
-  }
-
-  // ICE CANDIDATE
-
-  else if (payload.type === "candidate") {
-    // Create peer if candidate arrives before offer.
-    const pc = createPeer(remoteUserId);
-
-    const candidate = new RTCIceCandidate(
-      payload.candidate
-    );
-
-    if (!pc.remoteDescription) {
-      if (!pendingCandidates.has(remoteUserId)) {
-        pendingCandidates.set(
-          remoteUserId,
-          []
-        );
-      }
-
-      pendingCandidates.get(remoteUserId).push(
-        candidate
-      );
-
-    } else {
-      try {
-        await pc.addIceCandidate(candidate);
-
-      } catch (error) {
-        if (!pc.ignoreOffer) {
-          throw error;
-        }
-      }
-    }
+  } catch (error) {
+    showError(error);
   }
 }
 
 // ========================================
-// 15. SUPABASE REALTIME CONNECTION
+// 9. SWITCH MICROPHONE
 // ========================================
 
-async function connectRealtime() {
-  updateStatus("Connecting to meeting...");
+async function changeMicrophone(deviceId) {
+  if (!deviceId || !localStream) return;
 
-  channel = supabase.channel(
-    `meeting:${meetingId}`,
-    {
-      config: {
-        private: true,
-        presence: {
-          key: currentUser.id
-        }
-      }
+  try {
+    const newStream =
+      await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: { exact: deviceId },
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
+        video: false
+      });
+
+    const newTrack = newStream.getAudioTracks()[0];
+
+    const oldTrack = localStream.getAudioTracks()[0];
+
+    if (oldTrack) {
+      localStream.removeTrack(oldTrack);
+      oldTrack.stop();
     }
-  );
 
-  // Listen for WebRTC signals.
+    localStream.addTrack(newTrack);
 
-  channel.on(
-    "broadcast",
-    { event: "signal" },
-    async ({ payload }) => {
-      try {
-        await handleSignal(payload);
+    microphoneEnabled = true;
 
-      } catch (error) {
-        console.error(
-          "Signaling error:",
-          error
-        );
-      }
-    }
-  );
+    updatePreview();
 
-  // Detect participants.
-
-  channel.on(
-    "presence",
-    { event: "sync" },
-    async () => {
-      const members = channel.presenceState();
-
-      console.log(
-        "Meeting participants:",
-        members
-      );
-
-      for (const userId of Object.keys(members)) {
-        if (
-          userId === currentUser.id ||
-          peers.has(userId)
-        ) {
-          continue;
-        }
-
-        // One participant creates the offer.
-
-        if (currentUser.id.localeCompare(userId) < 0) {
-          await startOffer(userId);
-        }
-      }
-    }
-  );
-
-  // Wait for successful private subscription.
-  // Temporary errors do not immediately end initialization.
-
-  await new Promise((resolve, reject) => {
-    let finished = false;
-
-    const timeout = setTimeout(() => {
-      if (finished) return;
-
-      finished = true;
-
-      reject(
-        new Error(
-          "Realtime connection timed out. Check your Supabase private-channel authorization."
-        )
-      );
-    }, 30000);
-
-    channel.subscribe(status => {
-      console.log(
-        "Realtime status:",
-        status
-      );
-
-      if (
-        status === "SUBSCRIBED" &&
-        !finished
-      ) {
-        finished = true;
-
-        clearTimeout(timeout);
-
-        resolve();
-      }
-
-      if (
-        status === "CHANNEL_ERROR" ||
-        status === "TIMED_OUT" ||
-        status === "CLOSED"
-      ) {
-        console.warn(
-          "Realtime connection issue. Waiting for subscription recovery:",
-          status
-        );
-      }
-    });
-  });
-
-  // Announce presence after subscription.
-
-  const presenceResult = await channel.track({
-    user_id: currentUser.id,
-    joined_at: new Date().toISOString()
-  });
-
-  if (presenceResult !== "ok") {
-    throw new Error(
-      "Could not announce meeting presence: " +
-      presenceResult
-    );
+  } catch (error) {
+    showError(error);
   }
-
-  updateStatus("Connected to meeting");
-
-  console.log(
-    "Successfully joined private meeting channel:",
-    meetingId
-  );
 }
 
 // ========================================
-// 16. MICROPHONE CONTROL
+// 10. SWITCH SPEAKER
+// ========================================
+
+async function changeSpeaker(deviceId) {
+  if (!video) return;
+
+  if (typeof video.setSinkId !== "function") {
+    setNotice(
+      "Speaker selection is not supported by this browser."
+    );
+    return;
+  }
+
+  try {
+    await video.setSinkId(deviceId || "");
+
+    setNotice("Speaker selected successfully.");
+
+  } catch (error) {
+    showError(error);
+  }
+}
+
+// ========================================
+// 11. MICROPHONE BUTTON
 // ========================================
 
 micButton?.addEventListener("click", () => {
@@ -901,20 +557,11 @@ micButton?.addEventListener("click", () => {
     track.enabled = microphoneEnabled;
   });
 
-  const label = micButton.querySelector(".control-label");
-
-  if (label) {
-    label.textContent = microphoneEnabled
-      ? "Microphone"
-      : "Mic Off";
-  }
-
-  micButton.style.background =
-    microphoneEnabled ? "#30343a" : "#b3261e";
+  updatePreview();
 });
 
 // ========================================
-// 17. CAMERA CONTROL
+// 12. CAMERA BUTTON
 // ========================================
 
 cameraButton?.addEventListener("click", () => {
@@ -926,209 +573,208 @@ cameraButton?.addEventListener("click", () => {
     track.enabled = cameraEnabled;
   });
 
-  const label = cameraButton.querySelector(".control-label");
-
-  if (label) {
-    label.textContent = cameraEnabled
-      ? "Camera"
-      : "Camera Off";
-  }
-
-  cameraButton.style.background =
-    cameraEnabled ? "#30343a" : "#b3261e";
+  updatePreview();
 });
 
 // ========================================
-// 18. SCREEN SHARING
+// 13. DEVICE SELECT EVENTS
 // ========================================
 
-async function stopScreenSharing() {
-  if (!screenStream) return;
+cameraSelect?.addEventListener("change", event => {
+  changeCamera(event.target.value);
+});
 
-  screenStream.getTracks().forEach(track => {
-    track.stop();
-  });
+microphoneSelect?.addEventListener("change", event => {
+  changeMicrophone(event.target.value);
+});
 
-  screenStream = null;
+speakerSelect?.addEventListener("change", event => {
+  changeSpeaker(event.target.value);
+});
 
-  const cameraTrack = localStream?.getVideoTracks()[0];
+// ========================================
+// 14. JOIN-MEETING FUNCTION
+// ========================================
 
-  for (const pc of peers.values()) {
-    const sender = pc.getSenders().find(
-      item => item.track?.kind === "video"
+async function requestToJoin() {
+  if (isSubmitting) return;
+
+  if (!meeting?.meeting_code) {
+    setNotice("Meeting information is unavailable.", true);
+    return;
+  }
+
+  isSubmitting = true;
+
+  askToJoinButton.disabled = true;
+  askToJoinButton.textContent = "Sending request...";
+
+  try {
+    let password = null;
+
+    let result = await supabase.functions.invoke(
+      "join-meeting",
+      {
+        body: {
+          meeting_code: meeting.meeting_code
+        }
+      }
     );
 
-    if (sender && cameraTrack) {
-      await sender.replaceTrack(cameraTrack);
+    // If a password is required, ask the user and retry.
+    let errorMessage = getFunctionErrorMessage(result);
 
-      await configureSender(sender);
+    if (
+      result.error ||
+      result.data?.success === false
+    ) {
+      if (
+        /password/i.test(errorMessage) &&
+        /required|incorrect|invalid|enter/i.test(errorMessage)
+      ) {
+        password = prompt("Enter the meeting password:");
+
+        if (password === null) {
+          throw new Error("Joining cancelled.");
+        }
+
+        if (!password.trim()) {
+          throw new Error("Please enter the meeting password.");
+        }
+
+        result = await supabase.functions.invoke(
+          "join-meeting",
+          {
+            body: {
+              meeting_code: meeting.meeting_code,
+              password
+            }
+          }
+        );
+      }
     }
-  }
 
-  const localCard = videoGrid.querySelector(
-    `[data-user-id="${CSS.escape(currentUser.id)}"]`
-  );
+    if (result.error) {
+      throw new Error(
+        getFunctionErrorMessage(result) ||
+        result.error.message ||
+        "Could not send your join request."
+      );
+    }
 
-  if (localCard) {
-    localCard.querySelector("video").srcObject = localStream;
-  }
+    const data = result.data;
 
-  const label = screenButton.querySelector(".control-label");
+    if (!data || data.success === false) {
+      throw new Error(
+        data?.error ||
+        data?.message ||
+        "Could not send your join request."
+      );
+    }
 
-  if (label) {
-    label.textContent = "Present";
-  }
+    const internalMeetingId =
+      data.meeting_id || meeting.id;
 
-  screenButton.style.background = "#30343a";
-}
+    if (!internalMeetingId) {
+      throw new Error("The meeting ID was not returned.");
+    }
 
-screenButton?.addEventListener("click", async () => {
-  try {
-    if (screenStream) {
-      await stopScreenSharing();
+    // Stop lobby camera and microphone before navigation.
+    stopLocalMedia();
+
+    const status = data.status;
+
+    if (status === "waiting") {
+      location.href =
+        `waiting.html?id=${encodeURIComponent(internalMeetingId)}` +
+        `&code=${encodeURIComponent(meeting.meeting_code)}`;
 
       return;
     }
 
-    screenStream =
-      await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          frameRate: {
-            ideal: 30,
-            max: 30
-          }
-        },
-        audio: false
-      });
+    if (status === "approved") {
+      location.href =
+        `meeting-room.html?id=${encodeURIComponent(internalMeetingId)}`;
 
-    const screenTrack = screenStream.getVideoTracks()[0];
-
-    screenTrack.contentHint = "detail";
-
-    for (const pc of peers.values()) {
-      const sender = pc.getSenders().find(
-        item => item.track?.kind === "video"
-      );
-
-      if (sender) {
-        await sender.replaceTrack(screenTrack);
-
-        await configureSender(sender);
-      }
+      return;
     }
 
-    const localCard = videoGrid.querySelector(
-      `[data-user-id="${CSS.escape(currentUser.id)}"]`
+    throw new Error(
+      "Unexpected join status. Please contact the meeting host."
     );
-
-    if (localCard) {
-      localCard.querySelector("video").srcObject = screenStream;
-    }
-
-    const label = screenButton.querySelector(".control-label");
-
-    if (label) {
-      label.textContent = "Stop Sharing";
-    }
-
-    screenButton.style.background = "#b3261e";
-
-    screenTrack.addEventListener("ended", () => {
-      stopScreenSharing().catch(console.error);
-    });
 
   } catch (error) {
-    console.error(
-      "Screen sharing error:",
-      error
+    console.error("Join request error:", error);
+
+    setNotice(
+      error.message || "Could not send your request.",
+      true
     );
 
-    if (screenStream) {
-      await stopScreenSharing();
-    }
+    askToJoinButton.disabled = false;
+    askToJoinButton.innerHTML = `
+      <span>Ask to Join</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 12h14m-7-7 7 7-7 7"/>
+      </svg>
+    `;
+
+  } finally {
+    isSubmitting = false;
   }
+}
+
+function getFunctionErrorMessage(result) {
+  if (result?.data?.error) {
+    return result.data.error;
+  }
+
+  if (result?.data?.message) {
+    return result.data.message;
+  }
+
+  if (result?.error?.message) {
+    return result.error.message;
+  }
+
+  return "";
+}
+
+// ========================================
+// 15. ASK TO JOIN BUTTON
+// ========================================
+
+askToJoinButton?.addEventListener("click", requestToJoin);
+
+// ========================================
+// 16. CANCEL BUTTON
+// ========================================
+
+cancelJoinButton?.addEventListener("click", () => {
+  stopLocalMedia();
+  location.href = "dashboard.html";
 });
 
 // ========================================
-// 19. LEAVE MEETING
+// 17. CLEANUP
 // ========================================
 
-async function leaveMeeting() {
-  if (leaving) return;
-
-  leaving = true;
-
-  updateStatus("Leaving meeting...");
-
-  if (screenStream) {
-    screenStream.getTracks().forEach(track => {
-      track.stop();
-    });
-
-    screenStream = null;
-  }
-
-  for (const pc of peers.values()) {
-    clearTimeout(pc.recoveryTimer);
-
-    pc.close();
-  }
-
-  peers.clear();
-
-  remoteCards.clear();
-
-  pendingCandidates.clear();
-
-  if (localStream) {
-    localStream.getTracks().forEach(track => {
-      track.stop();
-    });
-
-    localStream = null;
-  }
-
-  if (channel) {
-    await supabase.removeChannel(channel);
-
-    channel = null;
-  }
-
-  if (videoGrid) {
-    videoGrid.innerHTML = "";
-  }
-
-  if (micButton) micButton.disabled = true;
-  if (cameraButton) cameraButton.disabled = true;
-  if (screenButton) screenButton.disabled = true;
-  if (leaveButton) leaveButton.disabled = true;
-
-  updateStatus("You left the meeting");
-
-  location.href = "dashboard.html";
-}
-
-leaveButton?.addEventListener(
-  "click",
-  leaveMeeting
-);
+window.addEventListener("pagehide", () => {
+  stopLocalMedia();
+});
 
 // ========================================
-// 20. INITIALIZE MEETING
+// 18. INITIALIZE LOBBY
 // ========================================
 
-async function initializeMeeting() {
+async function initializeLobby() {
+  if (isInitializing) return;
+
+  isInitializing = true;
+
   try {
-    if (!meetingId) {
-      throw new Error(
-        "Meeting ID is missing from the URL."
-      );
-    }
-
-    if (!videoGrid) {
-      throw new Error(
-        "Meeting video grid was not found in meeting.html."
-      );
+    if (!meetingReference && !suppliedCode) {
+      throw new Error("Meeting ID is missing from the URL.");
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -1137,76 +783,38 @@ async function initializeMeeting() {
       );
     }
 
-    // Verify authentication.
+    const authenticated = await loadUser();
 
-    const {
-      data: authData,
-      error: authError
-    } = await supabase.auth.getUser();
+    if (!authenticated) return;
 
-    if (authError || !authData.user) {
-      location.href = "index.html";
+    await loadMeetingInformation();
 
-      return;
-    }
+    await startCameraAndMicrophone();
 
-    currentUser = authData.user;
-
-    // Verify approved meeting membership.
-
-    const {
-      data: membership,
-      error: membershipError
-    } = await supabase
-      .from("meeting_participants")
-      .select("status")
-      .eq("meeting_id", meetingId)
-      .eq("user_id", currentUser.id)
-      .maybeSingle();
-
-    if (membershipError) {
-      throw membershipError;
-    }
-
-    if (
-      !membership ||
-      membership.status !== "approved"
-    ) {
-      throw new Error(
-        "You have not been admitted to this meeting."
-      );
-    }
-
-    // Start camera and microphone.
-
-    await startCamera();
-
-    // Connect private Supabase signaling.
-
-    await connectRealtime();
-
-    console.log(
-      "PingMeet meeting initialized successfully."
+    setNotice(
+      "Your devices are ready. Ask to join when you are comfortable."
     );
+
+    console.log("PingMeet pre-meeting lobby initialized.");
 
   } catch (error) {
-    console.error(
-      "Meeting initialization error:",
-      error
+    console.error("Lobby initialization error:", error);
+
+    setDeviceMessage("Setup incomplete", true);
+
+    setNotice(
+      error.message || "Could not prepare your meeting.",
+      true
     );
 
-    updateStatus(
-      error.message || "Could not join meeting"
-    );
-
-    alert(
-      error.message || "Could not join meeting"
-    );
+    if (askToJoinButton) {
+      askToJoinButton.disabled = true;
+    }
   }
 }
 
 // ========================================
-// 21. START
+// 19. START
 // ========================================
 
-initializeMeeting();
+initializeLobby();
