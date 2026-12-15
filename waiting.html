@@ -1,0 +1,171 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101318">
+  <title>PingMeet | Waiting Room</title>
+  <link rel="stylesheet" href="css/waiting.css">
+</head>
+
+<body>
+
+  <div class="waiting-app">
+
+    <header class="waiting-header">
+      <a href="dashboard.html" class="waiting-brand">
+        <span class="brand-logo">P</span>
+        <span>PingMeet</span>
+      </a>
+
+      <div class="security-label">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+        Secure waiting room
+      </div>
+    </header>
+
+
+    <main class="waiting-main">
+
+      <section class="waiting-card">
+
+        <div class="waiting-animation">
+          <div class="waiting-circle waiting-circle-one"></div>
+          <div class="waiting-circle waiting-circle-two"></div>
+
+          <div class="waiting-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7v5l3 2"/>
+            </svg>
+          </div>
+        </div>
+
+
+        <div class="waiting-status" id="waitingStatus">
+          <span class="status-dot"></span>
+          WAITING FOR ADMISSION
+        </div>
+
+
+        <h1 id="waitingHeading">
+          Waiting for the host
+        </h1>
+
+
+        <p class="waiting-description" id="waitingDescription">
+          Your request has been sent successfully.
+          Please wait while the host admits you to the meeting.
+        </p>
+
+
+        <div class="waiting-meeting-info">
+
+          <div class="meeting-info-item">
+
+            <span class="info-label">MEETING NAME</span>
+
+            <strong id="waitingMeetingTitle">
+              Video meeting
+            </strong>
+
+          </div>
+
+
+          <div class="meeting-info-divider"></div>
+
+
+          <div class="meeting-info-item">
+
+            <span class="info-label">MEETING ID</span>
+
+            <strong id="waitingMeetingCode">
+              Loading...
+            </strong>
+
+          </div>
+
+        </div>
+
+
+        <div class="waiting-progress">
+
+          <div class="progress-line">
+            <span></span>
+          </div>
+
+          <p id="waitingProgressText">
+            Checking admission status...
+          </p>
+
+        </div>
+
+
+        <div class="waiting-user">
+
+          <div class="user-avatar" id="waitingAvatar">
+            P
+          </div>
+
+          <div class="waiting-user-details">
+            <strong id="waitingUserName">
+              Loading profile...
+            </strong>
+
+            <span id="waitingUserEmail">
+              Please wait
+            </span>
+          </div>
+
+        </div>
+
+
+        <div class="waiting-error" id="waitingError" hidden></div>
+
+
+        <button
+          type="button"
+          id="cancelWaitingButton"
+          class="cancel-waiting-button">
+
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+
+          Cancel request
+
+        </button>
+
+      </section>
+
+
+      <div class="waiting-footer-note">
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 11v5m0-8h.01"/>
+        </svg>
+
+        Keep this tab open. PingMeet will automatically detect when you are admitted.
+
+      </div>
+
+    </main>
+
+
+    <footer class="waiting-footer">
+      <span>© PingMeet</span>
+      <span>Video meetings made simple.</span>
+    </footer>
+
+  </div>
+
+
+  <script type="module" src="js/waiting.js"></script>
+
+</body>
+</html>
