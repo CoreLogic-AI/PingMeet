@@ -33,8 +33,7 @@ function escapeHTML(value = "") {
 }
 
 function getInitials(name = "User") {
-  return name
-    .trim()
+  return name.trim()
     .split(/\s+/)
     .slice(0, 2)
     .map(word => word[0]?.toUpperCase() || "")
@@ -48,6 +47,16 @@ function formatDate(date) {
     dateStyle: "medium",
     timeStyle: "short"
   });
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(String(text));
+    return true;
+  } catch (error) {
+    console.warn("Clipboard copy failed:", error);
+    return false;
+  }
 }
 
 function setAvatar(url, name) {
@@ -339,11 +348,12 @@ function renderUpcoming(meetings) {
       <div>
         <strong>${escapeHTML(meeting.title)}</strong>
         <small>${formatDate(meeting.scheduled_at)}</small>
+        <small>Meeting ID: ${escapeHTML(meeting.meeting_code || "Not assigned")}</small>
       </div>
 
       <button
         class="small-primary-btn"
-        data-join="${escapeHTML(meeting.id)}"
+        data-join="${escapeHTML(meeting.meeting_code || "")}"
       >
         Join
       </button>
@@ -384,13 +394,13 @@ function renderAllMeetings(meetings) {
         <small>${formatDate(meeting.scheduled_at)}</small>
 
         <small>
-          Meeting ID: ${escapeHTML(meeting.id)}
+          Meeting ID: ${escapeHTML(meeting.meeting_code || "Not assigned")}
         </small>
       </div>
 
       <button
         class="small-primary-btn"
-        data-join="${escapeHTML(meeting.id)}"
+        data-join="${escapeHTML(meeting.meeting_code || "")}"
       >
         Join
       </button>
@@ -429,6 +439,10 @@ function renderHistory(meetings) {
         <strong>${escapeHTML(meeting.title)}</strong>
 
         <small>${formatDate(meeting.created_at)}</small>
+
+        <small>
+          Meeting ID: ${escapeHTML(meeting.meeting_code || "Not assigned")}
+        </small>
       </div>
 
       <span class="status-label">Completed</span>
@@ -469,6 +483,10 @@ function renderRecentActivity(meetings) {
         <strong>${escapeHTML(meeting.title)}</strong>
 
         <small>${formatDate(meeting.created_at)}</small>
+
+        <small>
+          Meeting ID: ${escapeHTML(meeting.meeting_code || "Not assigned")}
+        </small>
       </div>
 
       <span class="status-label">
@@ -479,7 +497,7 @@ function renderRecentActivity(meetings) {
 }
 
 // ==========================================
-// CREATE NEW MEETING - EDGE FUNCTION
+// CREATE NEW MEETING
 // ==========================================
 
 $("startMeetingBtn")?.addEventListener("click", async () => {
@@ -505,18 +523,31 @@ $("startMeetingBtn")?.addEventListener("click", async () => {
       }
     );
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
-    if (!data || !data.success || !data.meeting_id) {
+    if (!data || !data.success || !data.meeting_id || !data.meeting_code) {
       throw new Error(
-        data?.error || "Meeting creation failed."
+        data?.error || "Meeting creation failed or no meeting code was returned."
       );
     }
 
     console.log("Meeting created:", data.meeting_id);
+    console.log("Meeting code:", data.meeting_code);
 
+    const copied = await copyText(data.meeting_code);
+
+    showMessage(
+      "Your PingMeet meeting has been created!\n\n" +
+      "YOUR 5-DIGIT MEETING ID:\n\n" +
+      data.meeting_code +
+      "\n\n" +
+      (copied
+        ? "Meeting ID copied to clipboard!"
+        : "Please copy your Meeting ID manually.") +
+      "\n\nYou can share this code with participants."
+    );
+
+    // Open the meeting using its internal UUID.
     window.location.href =
       `meeting.html?id=${encodeURIComponent(data.meeting_id)}`;
 
@@ -534,39 +565,99 @@ $("startMeetingBtn")?.addEventListener("click", async () => {
 });
 
 // ==========================================
-// JOIN MEETING
+// JOIN MEETING USING 5-DIGIT CODE
 // ==========================================
 
-async function joinMeeting(meetingId) {
-  const id = meetingId.trim();
+async function joinMeeting(meetingCode) {
+  const code = String(meetingCode || "").trim();
 
-  if (!id) {
-    showMessage("Please enter a meeting ID.");
+  if (!/^\d{5}$/.test(code)) {
+    showMessage("Please enter a valid 5-digit Meeting ID.");
+    return;
+  }
+
+  if (!currentUser) {
+    showMessage("Please sign in first.");
     return;
   }
 
   try {
-    const { data, error } = await supabase
-      .from("meetings")
-      .select("id,status")
-      .eq("id", id)
-      .maybeSingle();
+    let password = "";
+
+    let { data, error } = await supabase.functions.invoke(
+      "join-meeting",
+      {
+        body: {
+          meeting_code: code,
+          password
+        }
+      }
+    );
 
     if (error) throw error;
 
-    if (!data || data.status === "completed") {
-      showMessage("Meeting not found or already completed.");
+    // Ask for a password only if the function rejects the empty one.
+    if (
+      !data?.success &&
+      data?.error === "Incorrect meeting password"
+    ) {
+      password = prompt("This meeting requires a password:");
+
+      if (password === null) return;
+
+      if (!password.trim()) {
+        showMessage("Please enter the meeting password.");
+        return;
+      }
+
+      const retry = await supabase.functions.invoke(
+        "join-meeting",
+        {
+          body: {
+            meeting_code: code,
+            password
+          }
+        }
+      );
+
+      data = retry.data;
+      error = retry.error;
+
+      if (error) throw error;
+    }
+
+    if (!data?.success) {
+      throw new Error(data?.error || "Could not join meeting.");
+    }
+
+    if (data.status === "waiting") {
+      showMessage(
+        "Your meeting request has been sent!\n\n" +
+        "Please wait for the host to admit you."
+      );
       return;
     }
 
+    if (data.status !== "approved" || !data.meeting_id) {
+      throw new Error("Meeting admission was not confirmed.");
+    }
+
+    // Always use the internal UUID for WebRTC.
     window.location.href =
-      `meeting.html?id=${encodeURIComponent(data.id)}`;
+      `meeting.html?id=${encodeURIComponent(data.meeting_id)}`;
 
   } catch (error) {
     console.error("Join meeting error:", error);
-    showMessage(error.message);
+
+    showMessage(
+      error.message || "Unable to join meeting."
+    );
   }
 }
+
+// ==========================================
+// JOIN MEETING FORM
+// ==========================================
 
 $("joinMeetingForm")?.addEventListener("submit", async event => {
   event.preventDefault();
@@ -574,12 +665,23 @@ $("joinMeetingForm")?.addEventListener("submit", async event => {
   await joinMeeting($("meetingCode").value);
 });
 
+// ==========================================
+// JOIN BUTTONS IN MEETING LISTS
+// ==========================================
+
 document.addEventListener("click", async event => {
   const button = event.target.closest("[data-join]");
 
   if (!button) return;
 
-  await joinMeeting(button.dataset.join);
+  const code = button.dataset.join;
+
+  if (!code) {
+    showMessage("This meeting does not have a Meeting ID yet.");
+    return;
+  }
+
+  await joinMeeting(code);
 });
 
 // ==========================================
@@ -630,8 +732,15 @@ $("scheduleForm")?.addEventListener("submit", async event => {
 
     if (error) throw error;
 
+    const copied = data.meeting_code
+      ? await copyText(data.meeting_code)
+      : false;
+
     showMessage(
-      `Meeting scheduled successfully!\n\nMeeting ID: ${data.id}`
+      "Meeting scheduled successfully!\n\n" +
+      "Meeting ID: " +
+      (data.meeting_code || "Not assigned") +
+      (copied ? "\n\nMeeting ID copied!" : "")
     );
 
     $("scheduleForm").reset();
