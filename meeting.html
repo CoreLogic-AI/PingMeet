@@ -4,32 +4,87 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Meeting | PingMeet</title>
+  <meta name="theme-color" content="#17191c">
+  <title>PingMeet | Meeting</title>
   <link rel="stylesheet" href="css/meeting.css">
 </head>
+
 <body>
+  <div class="meeting-app">
 
-  <header class="meeting-header">
-    <h2>PingMeet</h2>
-    <span id="connectionStatus">Connecting...</span>
-  </header>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">P</div>
+        <span>PingMeet</span>
+      </div>
 
-  <main class="meeting-container">
+      <div class="meeting-info">
+        <span class="meeting-live-dot"></span>
+        <span id="meetingTitle">Video meeting</span>
+        <span class="meeting-divider"></span>
+        <span id="connectionStatus">Connecting...</span>
+      </div>
 
-    <section id="videoGrid" class="video-grid">
-      <!-- Participant video elements will appear here -->
-    </section>
+      <div class="top-actions">
+        <button class="icon-button" title="Meeting information" aria-label="Meeting information">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+        </button>
+      </div>
+    </header>
 
-    <section class="meeting-controls">
-      <button id="micButton">🎙️ Microphone</button>
-      <button id="cameraButton">📷 Camera</button>
-      <button id="screenButton">🖥️ Share Screen</button>
-      <button id="leaveButton" class="leave-button">Leave Meeting</button>
-    </section>
+    <main class="meeting-main">
+      <section class="video-grid" id="videoGrid" aria-label="Meeting participants">
+        <div class="waiting-message" id="waitingMessage">
+          <div class="waiting-spinner"></div>
+          <p>Preparing your meeting...</p>
+        </div>
+      </section>
+    </main>
 
-  </main>
+    <footer class="bottom-bar">
+      <div class="meeting-time">
+        <span class="time-dot"></span>
+        <span id="meetingClock">Meeting in progress</span>
+      </div>
+
+      <div class="control-group">
+        <button id="micButton" class="control-button" type="button" title="Toggle microphone">
+          <span class="control-icon">
+            <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg>
+          </span>
+          <span class="control-label">Microphone</span>
+        </button>
+
+        <button id="cameraButton" class="control-button" type="button" title="Toggle camera">
+          <span class="control-icon">
+            <svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
+          </span>
+          <span class="control-label">Camera</span>
+        </button>
+
+        <button id="screenButton" class="control-button" type="button" title="Share screen">
+          <span class="control-icon">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+          </span>
+          <span class="control-label">Present</span>
+        </button>
+
+        <button id="leaveButton" class="control-button leave-button" type="button" title="Leave meeting">
+          <span class="control-icon">
+            <svg viewBox="0 0 24 24"><path d="M4 14.5a13 13 0 0 1 16 0l-2.5 3.5-3.5-2v-2h-4v2l-3.5 2L4 14.5Z"/></svg>
+          </span>
+          <span class="control-label">Leave</span>
+        </button>
+      </div>
+
+      <div class="bottom-status">
+        <span class="secure-icon">●</span>
+        <span>Secure meeting</span>
+      </div>
+    </footer>
+
+  </div>
 
   <script type="module" src="js/meeting.js"></script>
-
 </body>
 </html>
