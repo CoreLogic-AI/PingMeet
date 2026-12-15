@@ -80,16 +80,12 @@ async function checkAuthentication() {
   try {
     console.log("Checking PingMeet authentication...");
 
-    // Supabase restores the saved session from browser storage.
     const { data, error } = await supabase.auth.getSession();
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     let session = data.session;
 
-    // Give the OAuth callback/session restoration time if necessary.
     if (!session) {
       console.log("Waiting for session restoration...");
 
@@ -97,30 +93,22 @@ async function checkAuthentication() {
 
       const retry = await supabase.auth.getSession();
 
-      if (retry.error) {
-        throw retry.error;
-      }
+      if (retry.error) throw retry.error;
 
       session = retry.data.session;
     }
 
-    // No session means the user is not signed in.
     if (!session || !session.user) {
-      console.warn("No active session. Returning to homepage.");
-
       window.location.replace("index.html");
       return;
     }
 
     currentUser = session.user;
 
-    // Verify the user with Supabase.
     const { data: verified, error: verifyError } =
       await supabase.auth.getUser();
 
-    if (verifyError) {
-      throw verifyError;
-    }
+    if (verifyError) throw verifyError;
 
     if (!verified.user) {
       window.location.replace("index.html");
@@ -131,7 +119,6 @@ async function checkAuthentication() {
 
     console.log("User authenticated:", currentUser.email);
 
-    // Load dashboard information.
     await loadProfile();
     await loadMeetings();
 
@@ -247,9 +234,7 @@ function openPage(page) {
     $("pageTitle").textContent = titles[page] || "Dashboard";
   }
 
-  if (sidebar) {
-    sidebar.classList.remove("open");
-  }
+  sidebar?.classList.remove("open");
 
   if (
     page === "my-meetings" ||
@@ -260,7 +245,7 @@ function openPage(page) {
   }
 }
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", event => {
   const target = event.target.closest("[data-page]");
 
   if (!target) return;
@@ -288,9 +273,7 @@ async function loadMeetings() {
       .eq("host_id", currentUser.id)
       .order("created_at", { ascending: false });
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     const all = meetings || [];
     const now = new Date();
@@ -315,8 +298,7 @@ async function loadMeetings() {
 
     showMessage(
       "Could not load meetings.\n\n" +
-      error.message +
-      "\n\nCheck that your meetings table exists and its RLS policies are configured."
+      error.message
     );
   }
 }
@@ -497,7 +479,7 @@ function renderRecentActivity(meetings) {
 }
 
 // ==========================================
-// CREATE NEW MEETING
+// CREATE NEW MEETING - EDGE FUNCTION
 // ==========================================
 
 $("startMeetingBtn")?.addEventListener("click", async () => {
@@ -512,29 +494,38 @@ $("startMeetingBtn")?.addEventListener("click", async () => {
   button.textContent = "Creating meeting...";
 
   try {
-    const { data, error } = await supabase
-      .from("meetings")
-      .insert({
-        host_id: currentUser.id,
-        title: "Instant Meeting",
-        description: "Instant PingMeet meeting",
-        status: "active",
-        scheduled_at: new Date().toISOString()
-      })
-      .select()
-      .single();
+    const { data, error } = await supabase.functions.invoke(
+      "create-meeting",
+      {
+        body: {
+          title: "Instant Meeting",
+          description: "Instant PingMeet meeting",
+          scheduled_at: new Date().toISOString()
+        }
+      }
+    );
 
     if (error) {
       throw error;
     }
 
+    if (!data || !data.success || !data.meeting_id) {
+      throw new Error(
+        data?.error || "Meeting creation failed."
+      );
+    }
+
+    console.log("Meeting created:", data.meeting_id);
+
     window.location.href =
-      `meeting.html?id=${encodeURIComponent(data.id)}`;
+      `meeting.html?id=${encodeURIComponent(data.meeting_id)}`;
 
   } catch (error) {
-    console.error("Create meeting error:", error);
+    console.error("Meeting creation error:", error);
 
-    showMessage(error.message);
+    showMessage(
+      error.message || "Could not create meeting."
+    );
 
     button.disabled = false;
     button.innerHTML =
@@ -561,9 +552,7 @@ async function joinMeeting(meetingId) {
       .eq("id", id)
       .maybeSingle();
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     if (!data || data.status === "completed") {
       showMessage("Meeting not found or already completed.");
@@ -579,13 +568,13 @@ async function joinMeeting(meetingId) {
   }
 }
 
-$("joinMeetingForm")?.addEventListener("submit", async (event) => {
+$("joinMeetingForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
   await joinMeeting($("meetingCode").value);
 });
 
-document.addEventListener("click", async (event) => {
+document.addEventListener("click", async event => {
   const button = event.target.closest("[data-join]");
 
   if (!button) return;
@@ -597,7 +586,7 @@ document.addEventListener("click", async (event) => {
 // SCHEDULE MEETING
 // ==========================================
 
-$("scheduleForm")?.addEventListener("submit", async (event) => {
+$("scheduleForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!currentUser) {
@@ -639,9 +628,7 @@ $("scheduleForm")?.addEventListener("submit", async (event) => {
       .select()
       .single();
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     showMessage(
       `Meeting scheduled successfully!\n\nMeeting ID: ${data.id}`
@@ -660,9 +647,7 @@ $("scheduleForm")?.addEventListener("submit", async (event) => {
   } finally {
     if (button) {
       button.disabled = false;
-
-      button.innerHTML =
-        '<i class="fa-solid fa-calendar-plus"></i> Schedule Meeting';
+      button.textContent = "Schedule Meeting";
     }
   }
 });
@@ -674,7 +659,7 @@ $("scheduleForm")?.addEventListener("submit", async (event) => {
 $("profilePhoto")?.addEventListener("input", () => {
   const url = $("profilePhoto").value.trim();
 
-  if (url) {
+  if (url && $("profileAvatar")) {
     $("profileAvatar").src = url;
   }
 });
@@ -683,7 +668,7 @@ $("profilePhoto")?.addEventListener("input", () => {
 // UPDATE PROFILE
 // ==========================================
 
-$("profileForm")?.addEventListener("submit", async (event) => {
+$("profileForm")?.addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!currentUser) return;
@@ -711,9 +696,7 @@ $("profileForm")?.addEventListener("submit", async (event) => {
       }
     });
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     currentUser = data.user;
 
@@ -747,9 +730,7 @@ logoutBtn?.addEventListener("click", async () => {
   try {
     const { error } = await supabase.auth.signOut();
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     window.location.replace("index.html");
 
